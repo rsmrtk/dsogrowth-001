@@ -4,7 +4,8 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: PhysicalBackup
 metadata:
   name: openmrs-db
-  annotations: { argocd.argoproj.io/sync-wave: "3" }
+  # хвиля БД: архів binlog шукає цей ресурс, і без нього MariaDB не стає Ready, а Argo не йде далі хвилі 0
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
 spec:
   mariaDbRef: { name: openmrs-db }
   schedule:
