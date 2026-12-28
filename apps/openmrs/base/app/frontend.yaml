@@ -79,6 +79,8 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: frontend
+  # хвиля Deployment: з нуля HPA без цілі Argo вважає Degraded і зупиняє синхронізацію
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: frontend }
   minReplicas: 2
@@ -91,6 +93,8 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: frontend
+  # хвиля Deployment, як і HPA
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
 spec:
   minAvailable: 1
   # Под, що не пройшов readiness, можна витіснити навіть при вичерпаному бюджеті: інакше він блокує drain вузла
