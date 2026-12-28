@@ -5,6 +5,8 @@ set -euo pipefail
 REG="ghcr.io/rsmrtk/dsogrowth-001"
 PUBLISH="${PUBLISH:-false}"
 fail=0
+# GHCR відмовляє (DENIED) у перших секундах після створення нового пакета: повтор з паузою
+copy() { local i; for i in 1 2 3; do crane copy "$1" "$2" && return 0; echo "повтор $i: $2"; sleep 20; done; return 1; }
 while read -r name src; do
   [[ -z "${name:-}" || "$name" == \#* ]] && continue
   digest=${src##*@}; ref=${src%@*}; tag=${ref##*:}
@@ -16,7 +18,7 @@ while read -r name src; do
   fi
   if [ "$PUBLISH" = true ]; then
     dst="$REG/$name"
-    crane copy "$src" "$dst:$tag"
+    copy "$src" "$dst:$tag"
     got=$(crane digest "$dst:$tag")
     [ "$got" = "$digest" ] || { echo "::error::$name: digest у GHCR $got, очікувався $digest"; exit 1; }
     syft scan --quiet --platform linux/arm64 "registry:$dst@$digest" -o spdx-json=sbom.json
@@ -29,6 +31,6 @@ done < images/images.txt
 
 # Свідомо НЕпідписаний образ у тому ж реєстрі: на ньому тест перевіряє, що Kyverno відхиляє непідписане (scripts/test-supply-chain.sh)
 if [ "$PUBLISH" = true ]; then
-  crane copy docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 "$REG/policy-test-unsigned:1.37"
+  copy docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 "$REG/policy-test-unsigned:1.37"
 fi
 exit "$fail"
