@@ -36,7 +36,7 @@ spec:
       # startup.sh підставляє змінні в index.html на місці, тож статика копіюється в emptyDir
       initContainers:
         - name: copy-html
-          image: openmrs/openmrs-reference-application-3-frontend:3.9.x@sha256:14e27a1f01b4c20b02261d514236581879664e3e2513a01ff72b106bd3de4f10
+          image: ghcr.io/rsmrtk/dsogrowth-001/openmrs-frontend:3.9.x@sha256:14e27a1f01b4c20b02261d514236581879664e3e2513a01ff72b106bd3de4f10
           command: ["sh", "-c", "cp -R /usr/share/nginx/html/. /w/"]
           securityContext: &sc
             allowPrivilegeEscalation: false
@@ -48,7 +48,7 @@ spec:
           volumeMounts: [{ name: html, mountPath: /w }]
       containers:
         - name: frontend
-          image: openmrs/openmrs-reference-application-3-frontend:3.9.x@sha256:14e27a1f01b4c20b02261d514236581879664e3e2513a01ff72b106bd3de4f10
+          image: ghcr.io/rsmrtk/dsogrowth-001/openmrs-frontend:3.9.x@sha256:14e27a1f01b4c20b02261d514236581879664e3e2513a01ff72b106bd3de4f10
           ports: [{ name: http, containerPort: 8080 }]
           env:
             - { name: SPA_PATH, value: /openmrs/spa }
@@ -70,7 +70,8 @@ spec:
             - { name: nginx-conf, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true }
             - { name: tmp, mountPath: /tmp }
       volumes:
-        - { name: html, emptyDir: { sizeLimit: 256Mi } }
+        # Статика SPA займає ~325 МБ
+        - { name: html, emptyDir: { sizeLimit: 768Mi } }
         - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
         - { name: nginx-conf, configMap: { name: frontend-nginx } }
 ---

@@ -26,4 +26,9 @@ while read -r name src; do
   fi
   echo "::endgroup::"
 done < images/images.txt
+
+# Свідомо НЕпідписаний образ у тому ж реєстрі: на ньому тест перевіряє, що Kyverno відхиляє непідписане (scripts/test-supply-chain.sh)
+if [ "$PUBLISH" = true ]; then
+  crane copy docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 "$REG/policy-test-unsigned:1.37"
+fi
 exit "$fail"

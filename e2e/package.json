@@ -1,0 +1,6 @@
+{
+  "name": "dsogrowth-e2e",
+  "private": true,
+  "description": "UI-тест OpenMRS: вхід, реєстрація синтетичного пацієнта, пошук",
+  "dependencies": { "playwright": "1.58.2" }
+}

@@ -1,0 +1,63 @@
+# Ланцюг постачання (ADR-0012): у просторах імен з міткою images.dsogrowth.io/verify=true поди запускаються лише
+# з образів нашого дзеркала в GHCR, підписаних workflow images.yml цього репозиторію (cosign keyless, Rekor).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: trusted-registry
+spec:
+  validationActions: [Deny]
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { images.dsogrowth.io/verify: "true" }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([]))
+        .all(c, c.image.startsWith('ghcr.io/rsmrtk/dsogrowth-001/'))
+      message: "дозволені лише образи з ghcr.io/rsmrtk/dsogrowth-001/ (дзеркало, яке сканує і підписує CI)"
+---
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-signatures
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { images.dsogrowth.io/verify: "true" }
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "ghcr.io/rsmrtk/dsogrowth-001/*"
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/rsmrtk/dsogrowth-001/.github/workflows/images.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+  variables:
+    - name: allImages
+      expression: images.?containers.orValue([]) + images.?initContainers.orValue([])
+  validations:
+    - expression: variables.allImages.map(image, verifyImageSignatures(image, [attestors.ci])).all(n, n > 0)
+      message: "образ не підписаний workflow images.yml репозиторію rsmrtk/dsogrowth-001"

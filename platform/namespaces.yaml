@@ -42,6 +42,8 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     gateway-access: "true"
+    # Лише підписані образи з дзеркала CI (ADR-0012)
+    images.dsogrowth.io/verify: "true"
 ---
 apiVersion: v1
 kind: Namespace

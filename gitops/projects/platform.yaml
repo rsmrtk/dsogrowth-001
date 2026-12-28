@@ -1,4 +1,4 @@
-# Платформні політики: лише ValidatingPolicy Kyverno, жодних інших типів
+# Платформні політики: лише ValidatingPolicy і ImageValidatingPolicy Kyverno, жодних інших типів
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -10,4 +10,5 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: kyverno }
   clusterResourceWhitelist:
     - { group: policies.kyverno.io, kind: ValidatingPolicy }
+    - { group: policies.kyverno.io, kind: ImageValidatingPolicy }
   namespaceResourceWhitelist: []

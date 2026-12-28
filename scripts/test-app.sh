@@ -31,8 +31,8 @@ echo "вхід admin з дефолтним паролем upstream: authenticate
 [ "$default" = false ] || fail=1
 
 # Ідентифікатор генерує idgen, як у формі реєстрації
-idtype=$(api "$API/patientidentifiertype?q=OpenMRS%20ID" | jq -r '.results[0].uuid')
-source_uuid=$(api "$API/idgen/identifiersource?identifierType=$idtype" | jq -r '.results[0].uuid')
+idtype=$(api "$API/patientidentifiertype" | jq -r '.results[] | select(.display == "OpenMRS ID") | .uuid')
+source_uuid=$(api "$API/idgen/identifiersource" | jq -r '[.results[] | select(.display | startswith("OpenMRS ID - Generator"))][0].uuid')
 ident=$(api -X POST -d '{}' "$API/idgen/identifiersource/$source_uuid/identifier" | jq -r .identifier)
 location=$(api "$API/location?tag=Login%20Location" | jq -r '.results[0].uuid')
 family="Synthtest$(date +%s)"

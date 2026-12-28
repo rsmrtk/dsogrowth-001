@@ -10,7 +10,7 @@ TMP=$(mktemp -d)
 PFS=()
 _cleanup() {
   # wait повертає 143 від убитого port-forward; під set -e це стало б кодом виходу скрипта
-  for p in "${PFS[@]}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+  for p in ${PFS[@]+"${PFS[@]}"}; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
   rm -rf "$TMP"
 }
 trap _cleanup EXIT
