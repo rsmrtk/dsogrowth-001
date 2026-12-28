@@ -1,0 +1,8 @@
+# Образи, які CI сканує, дзеркалить у ghcr.io/rsmrtk/dsogrowth-001/<ім'я> з тим самим digest і підписує (ADR-0005).
+# Формат: <ім'я> <upstream-образ:тег@digest>. Оновлення digest робить Renovate через PR.
+openmrs-backend docker.io/openmrs/openmrs-reference-application-3-backend:3.9.x@sha256:f003b90e8cd4e58bcb27e9b31416f75126dc5a6d9045686542da21d9e14253f5
+openmrs-frontend docker.io/openmrs/openmrs-reference-application-3-frontend:3.9.x@sha256:14e27a1f01b4c20b02261d514236581879664e3e2513a01ff72b106bd3de4f10
+mariadb docker.io/library/mariadb:10.11.20@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
+mariadb-operator ghcr.io/mariadb-operator/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+alpine-k8s docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
+velero docker.io/velero/velero:v1.18.2@sha256:37396519f399536e5f01427d723565ae69294ec3fb5625cf1c87c09eaa9de16b

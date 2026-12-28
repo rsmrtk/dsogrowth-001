@@ -1,0 +1,39 @@
+# Прийняті ризики для воріт CI (trivy, CRITICAL з доступним виправленням). Кожен виняток має причину і термін.
+# Після expired_at виняток перестає діяти і CI знову падає: це нагадування переглянути ризик (ADR-0012).
+vulnerabilities:
+  # Spring Framework 5.3 у ядрі OpenMRS 2.8: виправлення лише в Spring 6/7, перехід можливий тільки з новою гілкою ядра upstream
+  - id: CVE-2016-1000027
+    statement: "spring-web 5.3, десеріалізація HttpInvoker: OpenMRS не використовує HttpInvoker; фікс лише в Spring 6"
+    expired_at: 2027-03-31
+  - id: CVE-2026-47884
+    statement: "spring-webmvc 5.3 у ядрі OpenMRS 2.8, фікс лише в Spring 7; чекаємо upstream"
+    expired_at: 2027-03-31
+  - id: CVE-2026-59313
+    statement: "spring-webmvc 5.3 у ядрі OpenMRS 2.8, фікс лише в Spring 7; чекаємо upstream"
+    expired_at: 2027-03-31
+  # Tomcat 9.0.120 і бібліотеки з базового образу openmrs-core: оновлюються з наступним образом upstream (Renovate)
+  - id: CVE-2026-118028
+    statement: "tomcat-catalina 9.0.120 з базового образу openmrs-core; фікс 9.0.124, чекаємо новий образ upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-65182
+    statement: "tomcat-catalina 9.0.120, фікс 9.0.121, чекаємо новий образ upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-65637
+    statement: "tomcat-coyote 9.0.120, фікс 9.0.121, чекаємо новий образ upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-65905
+    statement: "tomcat-catalina 9.0.120, фікс 9.0.121, чекаємо новий образ upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-68525
+    statement: "tomcat-catalina 9.0.120, фікс 9.0.121, чекаємо новий образ upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-75595
+    statement: "netty-handler 4.1.118 у модулях OpenMRS, фікс 4.1.137, чекаємо upstream"
+    expired_at: 2027-01-31
+  - id: CVE-2026-8763
+    statement: "bcprov 1.84 у модулях OpenMRS, фікс 1.85, чекаємо upstream"
+    expired_at: 2027-01-31
+  # gosu у образі mariadb: виконується лише коли entrypoint стартує від root; под працює одразу від uid 999
+  - id: CVE-2025-68121
+    statement: "Go stdlib у /usr/local/bin/gosu образу mariadb; gosu не запускається, контейнер стартує від uid 999"
+    expired_at: 2027-03-31

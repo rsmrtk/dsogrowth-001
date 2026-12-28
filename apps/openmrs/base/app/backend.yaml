@@ -1,0 +1,135 @@
+# Пароль admin OpenMRS з OpenBao замість дефолтного з upstream compose (застосовується при першому встановленні схеми)
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: openmrs-app
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: openbao-openmrs }
+  target: { name: openmrs-app, creationPolicy: Owner }
+  dataFrom:
+    - extract: { key: openmrs/app }
+---
+# Стан OpenMRS (модулі, lucene, complex obs). Argo не видаляє його ні при prune, ні при видаленні Application
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openmrs-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector: { app.kubernetes.io/name: openmrs-backend }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+# Одна репліка: стан на RWO PVC, кластерного режиму в OpenMRS немає (ADR-0009). Recreate, щоб два поди не тримали том
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: openmrs-backend }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: openmrs-backend, app.kubernetes.io/part-of: openmrs }
+      annotations:
+        backup.velero.io/backup-volumes: data
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        # Образ у стилі OpenShift: tini і jar Tomcat доступні лише групі 0. Група 0 не дає привілеїв root
+        runAsGroup: 0
+        fsGroup: 0
+        seccompProfile: { type: RuntimeDefault }
+      # Read-only root FS: скрипти образу пишуть у /openmrs і теки Tomcat, тому їх копії лежать в emptyDir
+      initContainers:
+        - name: copy-writable
+          image: openmrs/openmrs-reference-application-3-backend:3.9.x@sha256:f003b90e8cd4e58bcb27e9b31416f75126dc5a6d9045686542da21d9e14253f5
+          command: ["sh", "-c", "cp -R /openmrs/. /w/home/ && cp -R /usr/local/tomcat/bin/. /w/bin/ && cp -R /usr/local/tomcat/conf/. /w/conf/"]
+          securityContext: &sc
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: home, mountPath: /w/home }
+            - { name: tomcat-bin, mountPath: /w/bin }
+            - { name: tomcat-conf, mountPath: /w/conf }
+      containers:
+        - name: backend
+          image: openmrs/openmrs-reference-application-3-backend:3.9.x@sha256:f003b90e8cd4e58bcb27e9b31416f75126dc5a6d9045686542da21d9e14253f5
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: OMRS_DB, value: mariadb }
+            - { name: OMRS_DB_HOSTNAME, value: openmrs-db-primary }
+            - { name: OMRS_DB_NAME, value: openmrs }
+            - { name: OMRS_DB_USERNAME, value: openmrs }
+            - name: OMRS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: openmrs-db, key: openmrs-password } }
+            # TLS до БД з перевіркою сертифіката і імені хоста (CA кластера)
+            - { name: OMRS_DB_EXTRA_ARGS, value: "&sslMode=verify-full&serverSslCert=/tls/ca.crt" }
+            - name: OMRS_ADMIN_USER_PASSWORD
+              valueFrom: { secretKeyRef: { name: openmrs-app, key: admin-password } }
+            # Завантаження модулів через веб це запуск довільного коду: вимкнено
+            - { name: OMRS_MODULE_WEB_ADMIN, value: "false" }
+            - { name: OMRS_JAVA_MEMORY_OPTS, value: "-Xms1g -Xmx2g -XX:NewSize=128m" }
+          securityContext: *sc
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits: { memory: 3Gi }
+          # Перший старт створює схему і демо-дані, це десятки хвилин: до 60 хв на startupProbe
+          startupProbe:
+            httpGet: { path: /openmrs/health/started, port: http }
+            periodSeconds: 10
+            failureThreshold: 360
+          readinessProbe:
+            httpGet: { path: /openmrs/health/started, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /openmrs/health/alive, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - { name: home, mountPath: /openmrs }
+            - { name: data, mountPath: /openmrs/data }
+            - { name: tomcat-bin, mountPath: /usr/local/tomcat/bin }
+            - { name: tomcat-conf, mountPath: /usr/local/tomcat/conf }
+            - { name: webapps, mountPath: /usr/local/tomcat/webapps }
+            - { name: work, mountPath: /usr/local/tomcat/work }
+            - { name: temp, mountPath: /usr/local/tomcat/temp }
+            - { name: logs, mountPath: /usr/local/tomcat/logs }
+            - { name: tmp, mountPath: /tmp }
+            - { name: db-ca, mountPath: /tls, readOnly: true }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: openmrs-data } }
+        - { name: home, emptyDir: { sizeLimit: 1Gi } }
+        - { name: tomcat-bin, emptyDir: { sizeLimit: 16Mi } }
+        - { name: tomcat-conf, emptyDir: { sizeLimit: 16Mi } }
+        - { name: webapps, emptyDir: { sizeLimit: 1Gi } }
+        - { name: work, emptyDir: { sizeLimit: 512Mi } }
+        - { name: temp, emptyDir: { sizeLimit: 512Mi } }
+        - { name: logs, emptyDir: { sizeLimit: 256Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 512Mi } }
+        - { name: db-ca, secret: { secretName: openmrs-db-ca-bundle } }

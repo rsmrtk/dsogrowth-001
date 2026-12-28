@@ -48,7 +48,10 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: restore-test
-  annotations: { argocd.argoproj.io/sync-wave: "3" }
+  annotations:
+    # Токен потрібен: задача керує тимчасовим MariaDB через API (права обмежено Role)
+    checkov.io/skip1: CKV_K8S_38=restore-test працює з API Kubernetes
+    argocd.argoproj.io/sync-wave: "3"
 spec:
   schedule: "0 3 * * 0"
   concurrencyPolicy: Forbid

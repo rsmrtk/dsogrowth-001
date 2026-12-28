@@ -67,9 +67,12 @@ gen_db() {
 gen_ssec() { S=$(openssl rand -base64 32) jq -n '{"customer-key": env.S}'; }
 # Без цього Velero взяв би вбудований статичний пароль репозиторію Kopia
 gen_kopia() { P=$(pw) jq -n '{"repository-password": env.P}'; }
+# Політика паролів OpenMRS вимагає великі й малі літери та цифру: суфікс гарантує їх
+gen_app() { P="$(pw)Aa1" jq -n '{"admin-password": env.P}'; }
 bao_ensure storage/garage gen_garage
 bao_ensure openmrs/db gen_db
 bao_ensure openmrs/backup-ssec gen_ssec
 bao_ensure velero/kopia gen_kopia
+bao_ensure openmrs/app gen_app
 
 echo "OpenBao налаштовано: kv-v2, kubernetes auth, ролі ESO (platform, storage, openmrs, velero), секрети"

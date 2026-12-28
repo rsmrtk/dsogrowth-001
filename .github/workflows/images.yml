@@ -1,0 +1,52 @@
+# Скан, дзеркало в GHCR за digest, SBOM і підпис cosign keyless. Підпис перевіряє Kyverno в кластері (ADR-0005, ADR-0012).
+name: images
+on:
+  push:
+    branches: [main]
+    paths: [images/images.txt, security/trivyignore.yaml, scripts/ci-images.sh, .github/workflows/images.yml]
+  pull_request:
+    paths: [images/images.txt, security/trivyignore.yaml, scripts/ci-images.sh, .github/workflows/images.yml]
+  workflow_dispatch:
+  # Щотижневий перескан: нові CVE в уже дзеркалених образах і прострочені винятки
+  schedule:
+    - cron: "17 4 * * 1"
+permissions: {}
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/ci-tools.sh trivy
+      - run: ./scripts/ci-images.sh
+
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # OIDC для cosign keyless, довгоживучих ключів немає
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: ./scripts/ci-tools.sh trivy crane syft
+      - name: Вхід у GHCR токеном цього запуску
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | crane auth login ghcr.io -u "$ACTOR" --password-stdin
+      - run: ./scripts/ci-images.sh
+        env:
+          PUBLISH: "true"

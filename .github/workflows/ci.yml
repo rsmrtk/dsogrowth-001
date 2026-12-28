@@ -1,0 +1,45 @@
+# Статичні перевірки репозиторію. Облікових даних кластера в CI немає: доставка лише pull-моделлю через Argo CD (ADR-0010).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Інструменти (фіксовані версії, sha256)
+        run: |
+          ./scripts/ci-tools.sh gitleaks kubeconform kube-linter
+          pip install --user --quiet yamllint==1.38.0 checkov==3.3.10
+      - name: make check
+        run: make check
+
+  # Доказ, що ворота сканування працюють: свідомо вразливий образ мусить їх не пройти
+  scan-gate-selftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/ci-tools.sh trivy
+      - name: nginx 1.16.1 (2019) має бути відхилено
+        run: |
+          if trivy image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 --format json -o /dev/null \
+              docker.io/library/nginx:1.16.1@sha256:d20aa6d1cae56fd17cd458f4807e0de462caf2336f0b70b5eeb69fcaaf30dd9c; then
+            echo "::error::ворота пропустили образ з критичними вразливостями"; exit 1
+          fi
+          echo "OK: образ з критичними вразливостями не проходить ворота"

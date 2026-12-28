@@ -41,6 +41,7 @@ metadata:
   name: openmrs
   labels:
     pod-security.kubernetes.io/enforce: restricted
+    gateway-access: "true"
 ---
 apiVersion: v1
 kind: Namespace

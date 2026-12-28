@@ -26,7 +26,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: canary
-              image: docker.io/library/mariadb:10.11.7@sha256:27292753bb759cd22be72e3c8192f1259ef47010c8634b5da0bc886845efe9fd
+              image: docker.io/library/mariadb:10.11.20@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
               command: ["sh", "-c"]
               args:
                 - >-
