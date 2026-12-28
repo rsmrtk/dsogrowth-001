@@ -20,6 +20,9 @@ metadata:
   # мітка застосунку: за нею Velero відновлює том разом з Deployment (docs/runbooks/restore.md)
   labels: { app.kubernetes.io/name: openmrs-backend }
   annotations:
+    # та сама хвиля, що й Deployment: local-path прив'язує том лише з першим подом (WaitForFirstConsumer),
+    # і в ранній хвилі PVC лишалась би Pending, а Argo чекав би її вічно
+    argocd.argoproj.io/sync-wave: "2"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes: [ReadWriteOnce]
