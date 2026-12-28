@@ -41,6 +41,8 @@ revert=$(git rev-parse HEAD)
 t0=$(date +%s)
 sync "$revert"
 rev=$($K -n argocd get application "$APP" -o jsonpath='{.status.sync.revision}')
-[ "$(hpa_max)" = 4 ] && [ "$rev" = "$revert" ] || { echo "FAIL: відкат не відбувся (revision $rev, maxReplicas $(hpa_max))"; exit 1; }
+if [ "$(hpa_max)" != 4 ] || [ "$rev" != "$revert" ]; then
+  echo "FAIL: відкат не відбувся (revision $rev, maxReplicas $(hpa_max))"; exit 1
+fi
 echo "OK    revert ${revert:0:7} у кластері за $(( $(date +%s) - t0 ))s: maxReplicas=$(hpa_max), Argo revision=${rev:0:7}, статус $($K -n argocd get application "$APP" -o jsonpath='{.status.sync.status}/{.status.health.status}')"
 echo "OK: доставка і відкат через Git працюють"

@@ -21,7 +21,7 @@ echo "корінь: $code -> $loc"
 spa=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/spa/home")
 hsts=$(curl -sI "$BASE/spa/home" | grep -ci '^strict-transport-security')
 echo "SPA: $spa, HSTS: $hsts"
-[ "$spa" = 200 ] && [ "$hsts" = 1 ] || fail=1
+if [ "$spa" != 200 ] || [ "$hsts" != 1 ]; then fail=1; fi
 
 auth=$(api "$API/session" | jq -r .authenticated)
 echo "вхід admin з паролем з OpenBao: authenticated=$auth"
