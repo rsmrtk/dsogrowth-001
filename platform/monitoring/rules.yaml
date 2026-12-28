@@ -25,25 +25,25 @@ spec:
         - record: openmrs:latency_slow:ratio_rate5m
           expr: >-
             1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[5m]))
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[5m]))
               / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[5m]))
             )
         - record: openmrs:latency_slow:ratio_rate1h
           expr: >-
             1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[1h]))
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[1h]))
               / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[1h]))
             )
         - record: openmrs:latency_slow:ratio_rate6h
           expr: >-
             1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[6h]))
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[6h]))
               / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[6h]))
             )
         - record: openmrs:latency_slow:ratio_rate30m
           expr: >-
             1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[30m]))
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[30m]))
               / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[30m]))
             )
 
