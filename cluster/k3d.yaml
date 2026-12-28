@@ -1,0 +1,49 @@
+# Локальний кластер: 1 server + 3 agent (k3s у k3d на OrbStack). Рішення: docs/adr/0001-cluster.md
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: dsogrowth
+servers: 1
+agents: 3
+image: rancher/k3s:v1.35.5-k3s1@sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65
+kubeAPI:
+  hostIP: "127.0.0.1"
+  hostPort: "6550"
+ports:
+  # Вхід лише з цього Mac: Envoy Gateway (Service LoadBalancer) через балансувальник k3d
+  - port: 127.0.0.1:80:80
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:443:443
+    nodeFilters: [loadbalancer]
+options:
+  k3d:
+    wait: true
+    timeout: "180s"
+  k3s:
+    extraArgs:
+      # CNI і NetworkPolicy дає Cilium (docs/adr/0002-cni.md)
+      - arg: --flannel-backend=none
+        nodeFilters: [server:*]
+      - arg: --disable-network-policy
+        nodeFilters: [server:*]
+      # Вхід дає Envoy Gateway, вбудований Traefik не потрібен
+      - arg: --disable=traefik
+        nodeFilters: [server:*]
+      # Шифрування Secret в etcd/sqlite
+      - arg: --secrets-encryption
+        nodeFilters: [server:*]
+      # Робочі навантаження лише на agent-вузлах
+      - arg: --node-taint=node-role.kubernetes.io/control-plane=true:NoSchedule
+        nodeFilters: [server:*]
+    nodeLabels:
+      # Імітація трьох зон для topology spread (у хмарі це реальні AZ)
+      - label: topology.kubernetes.io/zone=zone-a
+        nodeFilters: [agent:0]
+      - label: topology.kubernetes.io/zone=zone-b
+        nodeFilters: [agent:1]
+      - label: topology.kubernetes.io/zone=zone-c
+        nodeFilters: [agent:2]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    # Не перемикати поточний контекст: Makefile завжди передає --context k3d-dsogrowth
+    switchCurrentContext: false

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Статичні перевірки репо. Кожен крок валить скрипт; підсумок у кінці.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+echo "== gitleaks"
+gitleaks dir . --no-banner --redact
+
+echo "== shellcheck"
+shellcheck scripts/*.sh
+
+echo "== yamllint"
+yamllint -s -d '{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: {check-keys: false}, braces: {max-spaces-inside: 1}, brackets: {max-spaces-inside: 1}}}' cluster/ platform/ tests/
+
+echo "== kubeconform (схеми Kubernetes 1.35 + каталог CRD)"
+find platform tests -name '*.yaml' ! -name 'values.yaml' -print0 | xargs -0 kubeconform -strict -summary -kubernetes-version 1.35.0 \
+  -schema-location default \
+  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+echo "== дефолтні облікові дані upstream у маніфестах"
+# Документація може їх називати; маніфести й значення чартів не можуть
+manifest_dirs=()
+for d in cluster platform apps gitops; do [ -d "$d" ] && manifest_dirs+=("$d"); done
+if grep -rInE 'Admin123|(USERNAME|USER|PASSWORD)[^:=]*[:=][[:space:]]*"?openmrs"?' "${manifest_dirs[@]}"; then
+  echo "FAIL: знайдено дефолтні облікові дані"; exit 1
+fi
+
+echo "OK: усі перевірки пройдено"

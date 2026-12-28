@@ -1,0 +1,6 @@
+*.kubeconfig
+*.key
+*.pem
+.env
+.env.*
+!.env.example
