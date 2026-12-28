@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "Europe/Kyiv",
+  "schedule": ["before 7am on monday"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "3 days",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Upstream-образи для дзеркала (images/images.txt): тег і digest",
+      "managerFilePatterns": ["/^images/images\\.txt$/"],
+      "matchStrings": ["^\\S+ (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})$"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Версії Helm-чартів у scripts/platform-up.sh",
+      "managerFilePatterns": ["/^scripts/platform-up\\.sh$/"],
+      "matchStrings": ["\\$HELM \\S+ (?<depName>\\S+) --repo (?<registryUrl>\\S+) --version (?<currentValue>\\S+)"],
+      "datasourceTemplate": "helm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Мажорні оновлення лише вручну після читання змін",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Оновлення образу тягне за собою make sync-images: CI перевіряє, що маніфести збігаються з images.txt",
+      "matchFileNames": ["images/images.txt"],
+      "prBodyNotes": ["Після merge цього PR CI підпише нові образи; у тому ж PR запустіть `make sync-images` і закомітьте маніфести."]
+    }
+  ]
+}

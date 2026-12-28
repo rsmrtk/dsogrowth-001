@@ -4,15 +4,10 @@ resources:
   - db/externalsecrets.yaml
   - db/mariadb.yaml
   - db/sql.yaml
-  - db/backup.yaml
-  - db/canary.yaml
-  - db/restore-test.yaml
   - app/backend.yaml
   - app/frontend.yaml
   - app/route.yaml
   - app/networkpolicy.yaml
 configMapGenerator:
-  - name: restore-test
-    files: [db/restore-test.sh]
   - name: frontend-nginx
     files: [app/nginx.conf]

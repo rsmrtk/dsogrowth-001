@@ -1,0 +1,20 @@
+# dev: той самий застосунок без захисту даних prod (один інстанс БД, без бекапів), свій простір імен,
+# свої секрети в OpenBao (openmrs-dev/*) і своя адреса. Argo синхронізує автоматично (ADR-0010).
+# Піднімається на вимогу: make up ENV=dev.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openmrs-dev
+resources:
+  - ../../base
+patches:
+  - target: { kind: ExternalSecret, name: openmrs-db }
+    patch: |
+      - { op: replace, path: /spec/secretStoreRef/name, value: openbao-openmrs-dev }
+      - { op: replace, path: /spec/dataFrom/0/extract/key, value: openmrs-dev/db }
+  - target: { kind: ExternalSecret, name: openmrs-app }
+    patch: |
+      - { op: replace, path: /spec/secretStoreRef/name, value: openbao-openmrs-dev }
+      - { op: replace, path: /spec/dataFrom/0/extract/key, value: openmrs-dev/app }
+  - target: { kind: HTTPRoute, name: openmrs }
+    patch: |
+      - { op: replace, path: /spec/hostnames/0, value: openmrs-dev.rsmrtk-camp.online }

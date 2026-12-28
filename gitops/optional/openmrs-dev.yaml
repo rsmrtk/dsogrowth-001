@@ -1,0 +1,17 @@
+# dev на вимогу (make up ENV=dev): не в gitops/apps, тож root його не створює. Автосинхронізація з самолікуванням;
+# БД і PVC позначені Prune=false,Delete=false і prune їх не чіпає.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openmrs-dev
+  namespace: argocd
+spec:
+  project: openmrs
+  source:
+    repoURL: https://github.com/rsmrtk/dsogrowth-001.git
+    targetRevision: main
+    path: apps/openmrs/overlays/dev
+  destination: { server: https://kubernetes.default.svc, namespace: openmrs-dev }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [PruneLast=true]

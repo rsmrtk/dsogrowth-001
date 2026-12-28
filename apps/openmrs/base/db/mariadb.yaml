@@ -1,5 +1,4 @@
-# Primary + 1 репліка з асинхронною реплікацією. Реплікація тут не заява про HA:
-# PITR в mariadb-operator 26.10 працює лише в цій топології. Перевірка failover на етапі 8 (ADR-0006).
+# Базовий інстанс (dev). Реплікацію і PITR додає компонент components/dr (prod, ADR-0006).
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: MariaDB
 metadata:
@@ -11,33 +10,9 @@ metadata:
 spec:
   image: ghcr.io/rsmrtk/dsogrowth-001/mariadb:10.11.20@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
   rootPasswordSecretKeyRef: { name: openmrs-db, key: root-password }
-  replicas: 2
-  replication:
-    enabled: true
-    primary:
-      autoFailover: true
-    # Агент (архівація binlog для PITR) і init-контейнер оператора теж мають пройти політику Kyverno
-    agent:
-      image: ghcr.io/rsmrtk/dsogrowth-001/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
-      resources:
-        requests: { cpu: 10m, memory: 32Mi }
-        limits: { memory: 128Mi }
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities: { drop: [ALL] }
-    initContainer:
-      image: ghcr.io/rsmrtk/dsogrowth-001/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
-      resources:
-        requests: { cpu: 10m, memory: 32Mi }
-        limits: { memory: 128Mi }
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities: { drop: [ALL] }
+  replicas: 1
   storage:
     size: 5Gi
-  pointInTimeRecoveryRef: { name: openmrs-db }
   tls:
     enabled: true
     required: true

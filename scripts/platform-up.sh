@@ -119,4 +119,9 @@ $K -n argocd wait --for=jsonpath='{.status.operationState.phase}'=Succeeded appl
 $K -n openmrs wait --for=condition=Ready mariadb/openmrs-db --timeout=900s
 $K -n openmrs rollout status deploy/backend --timeout=40m
 "$ROOT/scripts/app-seed.sh"
+# dev на вимогу: make up ENV=dev
+if [ "${ENV:-prod}" = dev ]; then
+  $K apply -f "$ROOT/gitops/optional/openmrs-dev.yaml"
+  $K -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/openmrs-dev --timeout=1800s
+fi
 echo "OK: платформа піднята"

@@ -1,7 +1,7 @@
 # DSOGrowth-001: OpenMRS 3 у локальному k3d. Кожна ціль окремі рядки, помилка зупиняє make.
 CTX := k3d-dsogrowth
 
-.PHONY: help bootstrap platform dns up down purge check test argocd-password openmrs-password backup-test test-app test-alert telegram
+.PHONY: help bootstrap platform dns up down purge check test argocd-password openmrs-password backup-test test-app test-alert telegram sync-images
 
 help:
 	@echo "up         ca, кластер, платформа, dnsmasq"
@@ -65,3 +65,6 @@ test-alert:
 
 telegram:
 	./scripts/telegram-set.sh
+
+sync-images:
+	./scripts/sync-images.sh

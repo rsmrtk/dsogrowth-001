@@ -122,3 +122,29 @@ spec:
           mountPath: kubernetes
           role: eso-monitoring
           serviceAccountRef: { name: eso-monitoring, namespace: external-secrets, audiences: [openbao] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-openmrs-dev
+  namespace: external-secrets
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao-openmrs-dev
+spec:
+  conditions:
+    - namespaces: [openmrs-dev]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-openmrs-dev
+          serviceAccountRef: { name: eso-openmrs-dev, namespace: external-secrets, audiences: [openbao] }

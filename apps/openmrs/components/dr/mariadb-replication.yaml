@@ -1,0 +1,32 @@
+# Primary + 1 репліка з асинхронною реплікацією. Реплікація тут не заява про HA:
+# PITR в mariadb-operator 26.10 працює лише в цій топології (ADR-0006).
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: openmrs-db
+spec:
+  replicas: 2
+  replication:
+    enabled: true
+    primary:
+      autoFailover: true
+    # Агент (архівація binlog для PITR) і init-контейнер оператора теж мають пройти політику Kyverno
+    agent:
+      image: ghcr.io/rsmrtk/dsogrowth-001/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+    initContainer:
+      image: ghcr.io/rsmrtk/dsogrowth-001/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+  pointInTimeRecoveryRef: { name: openmrs-db }
