@@ -3,6 +3,7 @@
 set -euo pipefail
 K="kubectl --context k3d-dsogrowth"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# повні імена ресурсів: у mariadb-operator теж є CRD Backup і Restore
 NAME="velero-test-$(date +%s)"
 trap '$K delete namespace velero-test --ignore-not-found --wait=false >/dev/null' EXIT
 
@@ -20,9 +21,9 @@ spec:
   includedNamespaces: [velero-test]
   ttl: 2h0m0s
 YAML
-$K -n velero wait --for=jsonpath='{.status.phase}'=Completed "backup/$NAME" --timeout=300s >/dev/null
-echo "бекап $NAME: $($K -n velero get backup "$NAME" -o jsonpath='{.status.phase}, томів через Kopia: {.status.backupItemOperationsCompleted}')"
-$K -n velero get podvolumebackups -l "velero.io/backup-name=$NAME" -o jsonpath='{range .items[*]}PodVolumeBackup {.spec.volume}: {.status.phase}, {.status.progress.totalBytes} байт{"\n"}{end}'
+$K -n velero wait --for=jsonpath='{.status.phase}'=Completed "backups.velero.io/$NAME" --timeout=300s >/dev/null
+echo "бекап $NAME: $($K -n velero get backups.velero.io "$NAME" -o jsonpath='{.status.phase}')"
+$K -n velero get podvolumebackups.velero.io -l "velero.io/backup-name=$NAME" -o jsonpath='{range .items[*]}PodVolumeBackup {.spec.volume}: {.status.phase}, {.status.progress.totalBytes} байт{"\n"}{end}'
 
 $K delete namespace velero-test --wait=true >/dev/null
 echo "простір імен velero-test видалено разом з PVC"
@@ -34,7 +35,7 @@ metadata: { name: $NAME, namespace: velero }
 spec:
   backupName: $NAME
 YAML
-$K -n velero wait --for=jsonpath='{.status.phase}'=Completed "restore/$NAME" --timeout=300s >/dev/null
+$K -n velero wait --for=jsonpath='{.status.phase}'=Completed "restores.velero.io/$NAME" --timeout=300s >/dev/null
 $K -n velero-test wait --for=condition=Ready pod/writer --timeout=180s >/dev/null
 after=$($K -n velero-test exec writer -- sha256sum /data/payload | cut -d' ' -f1)
 echo "після відновлення: sha256 $after"

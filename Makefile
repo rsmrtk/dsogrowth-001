@@ -1,7 +1,7 @@
 # DSOGrowth-001: OpenMRS 3 у локальному k3d. Кожна ціль окремі рядки, помилка зупиняє make.
 CTX := k3d-dsogrowth
 
-.PHONY: help bootstrap platform dns up down purge check test argocd-password
+.PHONY: help bootstrap platform dns up down purge check test argocd-password backup-test
 
 help:
 	@echo "up         ca, кластер, платформа, dnsmasq"
@@ -9,6 +9,7 @@ help:
 	@echo "purge      down + прибрати корінь CA з keychain і диска"
 	@echo "check      статичні перевірки: gitleaks, shellcheck, yamllint, дефолтні паролі"
 	@echo "test       тести на живому кластері: NetworkPolicy, вхід з TLS, політики admission, платформа"
+	@echo "backup-test  restore-тест БД з PITR у порожній інстанс (RTO/RPO) і бекап/відновлення тому через Velero"
 	@echo "argocd-password  скопіювати пароль ops для Argo CD у буфер обміну (не друкується)"
 
 bootstrap:
@@ -42,3 +43,7 @@ test:
 
 argocd-password:
 	@pbcopy < $(HOME)/.config/dsogrowth/argocd-ops.pass && echo "пароль ops у буфері обміну, логін: ops"
+
+backup-test:
+	./scripts/backup-test.sh
+	./scripts/test-velero.sh

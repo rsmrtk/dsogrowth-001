@@ -10,6 +10,10 @@ initContainers:
     resources:
       requests: { cpu: 10m, memory: 32Mi }
       limits: { memory: 64Mi }
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: { drop: [ALL] }
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 512Mi }
@@ -22,6 +26,13 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
   capabilities: { drop: [ALL] }
 upgradeCRDs: false
+# Read-only root FS: Kopia пише конфіг репозиторію в /udmrepo і кеш у $HOME/.cache (HOME=/ для uid 65532)
+extraVolumes:
+  - { name: udmrepo, emptyDir: {} }
+  - { name: cache, emptyDir: {} }
+extraVolumeMounts:
+  - { name: udmrepo, mountPath: /udmrepo }
+  - { name: cache, mountPath: /.cache }
 credentials:
   useSecret: true
   existingSecret: velero-s3
