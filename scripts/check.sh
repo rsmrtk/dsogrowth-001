@@ -14,7 +14,7 @@ echo "== yamllint"
 yamllint -s -d '{extends: default, rules: {line-length: {max: 160}, document-start: disable, truthy: {check-keys: false}, braces: {max-spaces-inside: 1}, brackets: {max-spaces-inside: 1}}}' cluster/ platform/ tests/ gitops/ apps/
 
 echo "== kubeconform (схеми Kubernetes 1.35 + каталог CRD)"
-find platform tests gitops -name '*.yaml' ! -name 'values.yaml' -print0 | xargs -0 kubeconform -strict -summary -kubernetes-version 1.35.0 \
+find platform tests gitops -name '*.yaml' ! -name '*values.yaml' -print0 | xargs -0 kubeconform -strict -summary -kubernetes-version 1.35.0 \
   -schema-location default \
   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 

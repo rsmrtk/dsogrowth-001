@@ -57,7 +57,7 @@ spec:
           labels: { severity: page }
           annotations:
             summary: "OpenMRS недоступний: бюджет помилок доступності горить у 14.4 раза швидше норми"
-            description: "Частка невдалих синтетичних перевірок за 1 год {{ $value | humanizePercentage }}. За такої швидкості місячний бюджет закінчиться за ~2 дні."
+            description: "Невдалі перевірки за 1 год: {{ $value | humanizePercentage }}. З такою швидкістю місячний бюджет зникне за ~2 дні."
             runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-availability.md
         - alert: OpenMRSAvailabilityBudgetBurnSlow
           expr: >-

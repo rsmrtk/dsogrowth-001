@@ -79,16 +79,16 @@ done
 $K apply -f "$ROOT/platform/monitoring/secrets.yaml"
 $K -n monitoring wait --for=condition=Ready externalsecret --all --timeout=120s
 $HELM kube-prometheus-stack kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 96.11.1 \
-  --namespace monitoring --values "$ROOT/platform/monitoring/kube-prometheus-stack.yaml" --wait --timeout 15m
+  --namespace monitoring --values "$ROOT/platform/monitoring/kube-prometheus-stack-values.yaml" --wait --timeout 15m
 $HELM loki loki --repo https://grafana.github.io/helm-charts --version 7.8.0 \
-  --namespace monitoring --values "$ROOT/platform/monitoring/loki.yaml" --wait --timeout 10m
+  --namespace monitoring --values "$ROOT/platform/monitoring/loki-values.yaml" --wait --timeout 10m
 $HELM alloy alloy --repo https://grafana.github.io/helm-charts --version 1.17.0 \
-  --namespace monitoring --values "$ROOT/platform/monitoring/alloy.yaml" --wait --timeout 10m
+  --namespace monitoring --values "$ROOT/platform/monitoring/alloy-values.yaml" --wait --timeout 10m
 # Blackbox перевіряє TLS тим самим локальним кореневим CA, що й браузер
 $K -n ingress get secret wildcard-rsmrtk-camp-tls -o jsonpath='{.data.ca\.crt}' | base64 -d >"$TMP/root-ca.crt"
 $K -n monitoring create configmap blackbox-root-ca --from-file=ca.crt="$TMP/root-ca.crt" --dry-run=client -o yaml | $K apply -f -
 $HELM blackbox prometheus-blackbox-exporter --repo https://prometheus-community.github.io/helm-charts --version 13.0.0 \
-  --namespace monitoring --values "$ROOT/platform/monitoring/blackbox.yaml" --wait --timeout 5m
+  --namespace monitoring --values "$ROOT/platform/monitoring/blackbox-values.yaml" --wait --timeout 5m
 # Ім'я сервісу Envoy містить хеш шлюзу: беремо з кластера, а не з конвенції
 envoy_svc=$($K -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=edge -o jsonpath='{.items[0].metadata.name}')
 sed "s/ENVOY_SERVICE/$envoy_svc/" "$ROOT/platform/monitoring/scrape.yaml" | $K apply -f -
