@@ -1,9 +1,10 @@
+# Окреме сховище на кожне призначення: своя роль OpenBao, свій ServiceAccount, свій префікс kv
+# і свій перелік просторів імен. Компрометація одного простору імен не відкриває секрети інших.
 apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
   name: openbao
 spec:
-  # Сховище доступне лише переліченим просторам імен, а не всьому кластеру
   conditions:
     - namespaces: [cert-manager, argocd]
   provider:
@@ -11,16 +12,87 @@ spec:
       server: https://openbao.openbao.svc:8200
       path: secret
       version: v2
-      caProvider:
-        type: Secret
-        namespace: openbao
-        name: openbao-tls
-        key: ca.crt
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
       auth:
         kubernetes:
           mountPath: kubernetes
           role: external-secrets
-          serviceAccountRef:
-            name: external-secrets
-            namespace: external-secrets
-            audiences: [openbao]
+          serviceAccountRef: { name: external-secrets, namespace: external-secrets, audiences: [openbao] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-storage
+  namespace: external-secrets
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao-storage
+spec:
+  conditions:
+    - namespaces: [garage]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-storage
+          serviceAccountRef: { name: eso-storage, namespace: external-secrets, audiences: [openbao] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-openmrs
+  namespace: external-secrets
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao-openmrs
+spec:
+  conditions:
+    - namespaces: [openmrs]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-openmrs
+          serviceAccountRef: { name: eso-openmrs, namespace: external-secrets, audiences: [openbao] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-velero
+  namespace: external-secrets
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao-velero
+spec:
+  conditions:
+    - namespaces: [velero]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-velero
+          serviceAccountRef: { name: eso-velero, namespace: external-secrets, audiences: [openbao] }

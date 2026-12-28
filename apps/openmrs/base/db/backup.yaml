@@ -1,0 +1,64 @@
+# Повні фізичні бекапи (mariadb-backup) + архів binlog для PITR, обидва в Garage з SSE-C.
+# CA для TLS до Garage: той самий внутрішній CA, що підписав сертифікат сервера БД.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  name: openmrs-db
+  annotations: { argocd.argoproj.io/sync-wave: "3" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  schedule:
+    cron: "0 */6 * * *"
+    immediate: true
+  compression: bzip2
+  maxRetention: 168h
+  storage:
+    s3:
+      bucket: openmrs-db
+      prefix: physical
+      endpoint: garage.garage.svc:3443
+      region: garage
+      accessKeyIdSecretKeyRef: { name: openmrs-db-s3, key: access-key-id }
+      secretAccessKeySecretKeyRef: { name: openmrs-db-s3, key: secret-access-key }
+      tls:
+        enabled: true
+        caSecretKeyRef: { name: openmrs-db-ca-bundle, key: ca.crt }
+      ssec:
+        customerKeySecretKeyRef: { name: openmrs-db-s3, key: customer-key }
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile: { type: RuntimeDefault }
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PointInTimeRecovery
+metadata:
+  name: openmrs-db
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  physicalBackupRef: { name: openmrs-db }
+  storage:
+    s3:
+      bucket: openmrs-db
+      prefix: binlog
+      endpoint: garage.garage.svc:3443
+      region: garage
+      accessKeyIdSecretKeyRef: { name: openmrs-db-s3, key: access-key-id }
+      secretAccessKeySecretKeyRef: { name: openmrs-db-s3, key: secret-access-key }
+      tls:
+        enabled: true
+        caSecretKeyRef: { name: openmrs-db-ca-bundle, key: ca.crt }
+      ssec:
+        customerKeySecretKeyRef: { name: openmrs-db-s3, key: customer-key }
+  compression: gzip
+  archiveTimeout: 1h
+  strictMode: false

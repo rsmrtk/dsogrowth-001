@@ -33,7 +33,15 @@ $K -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=120s
 $HELM external-secrets external-secrets --repo https://charts.external-secrets.io --version 3.0.0 \
   --namespace external-secrets --values "$ROOT/platform/external-secrets/values.yaml" --wait --timeout 10m
 $K apply -f "$ROOT/platform/external-secrets/store.yaml"
-$K wait --for=condition=Ready clustersecretstore/openbao --timeout=120s
+$K wait --for=condition=Ready clustersecretstore --all --timeout=120s
+
+# Garage: S3 для бекапів. Секрети з OpenBao, потім layout, бакети і ключі через admin API
+$K apply -f "$ROOT/platform/garage/garage.yaml"
+until $K -n garage get pod garage-0 >/dev/null 2>&1; do sleep 2; done
+# /health дає 503 до першого layout, тож Ready можливий лише після бутстрапу
+$K -n garage wait --for=jsonpath='{.status.phase}'=Running pod/garage-0 --timeout=300s
+"$ROOT/scripts/garage-bootstrap.sh"
+$K -n garage wait --for=condition=Ready pod/garage-0 --timeout=120s
 
 $K apply -f "$ROOT/platform/cert-manager/root-ca-externalsecret.yaml"
 $K -n cert-manager wait --for=condition=Ready externalsecret/root-ca --timeout=120s
@@ -49,6 +57,11 @@ $K -n ingress wait --for=condition=Programmed gateway/edge --timeout=300s
 $HELM kyverno kyverno --repo https://kyverno.github.io/kyverno/ --version 3.10.0 \
   --namespace kyverno --values "$ROOT/platform/kyverno/values.yaml" --wait --timeout 10m
 
+$HELM mariadb-operator-crds mariadb-operator-crds --repo https://helm.mariadb.com/mariadb-operator --version 26.10.2 \
+  --namespace mariadb-operator --wait --timeout 5m
+$HELM mariadb-operator mariadb-operator --repo https://helm.mariadb.com/mariadb-operator --version 26.10.2 \
+  --namespace mariadb-operator --values "$ROOT/platform/mariadb-operator/values.yaml" --wait --timeout 10m
+
 $HELM argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.14 \
   --namespace argocd --values "$ROOT/platform/argocd/values.yaml" --wait --timeout 10m
 $K apply -f "$ROOT/platform/argocd/externalsecret.yaml" -f "$ROOT/platform/argocd/route.yaml"
@@ -61,4 +74,21 @@ for app in root policies; do
   $K -n argocd wait --for=jsonpath='{.status.health.status}'=Healthy application/"$app" --timeout=300s
   $K -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/"$app" --timeout=300s
 done
+# Velero: секрети (S3 і пароль Kopia) мають бути до старту, CA для TLS до Garage передається значенням
+$K apply -f "$ROOT/platform/velero/secrets.yaml"
+$K -n velero wait --for=condition=Ready externalsecret --all --timeout=120s
+garage_ca=$($K -n garage get secret garage-tls -o jsonpath='{.data.ca\.crt}')
+$HELM velero velero --repo https://vmware-tanzu.github.io/helm-charts --version 12.2.6 \
+  --namespace velero --values "$ROOT/platform/velero/values.yaml" \
+  --set "configuration.backupStorageLocation[0].caCert=$garage_ca" --wait --timeout 10m
+$K -n velero wait --for=jsonpath='{.status.phase}'=Available backupstoragelocation/default --timeout=120s
+
+# prod синхронізується вручну; make up робить лише перший sync, якщо його ще не було
+until $K -n argocd get application openmrs-prod >/dev/null 2>&1; do sleep 3; done
+if [ -z "$($K -n argocd get application openmrs-prod -o jsonpath='{.status.operationState.phase}')" ]; then
+  $K -n argocd patch application openmrs-prod --type merge \
+    -p '{"operation":{"initiatedBy":{"username":"make-up"},"sync":{"revision":"main"}}}' >/dev/null
+fi
+$K -n argocd wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/openmrs-prod --timeout=900s
+$K -n openmrs wait --for=condition=Ready mariadb/openmrs-db --timeout=900s
 echo "OK: платформа піднята"

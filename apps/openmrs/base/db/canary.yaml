@@ -1,0 +1,51 @@
+# Канарка DR: раз на 5 хвилин рядок у dr_canary.marker через TLS під окремим користувачем,
+# потім FLUSH BINARY LOGS. Агент оператора архівує лише закриті binlog (цикл ~10 хв), а при малому
+# трафіку файл до max_binlog_size (1 ГБ) не закривається годинами; ротація раз на 5 хв обмежує RPO.
+# Restore-тест звіряє ці рядки між першоджерелом і відновленою БД; з них же рахується RPO.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dr-canary
+  annotations: { argocd.argoproj.io/sync-wave: "3" }
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 120
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: canary
+              image: docker.io/library/mariadb:10.11.7@sha256:27292753bb759cd22be72e3c8192f1259ef47010c8634b5da0bc886845efe9fd
+              command: ["sh", "-c"]
+              args:
+                - >-
+                  mariadb -h openmrs-db-primary -u canary --ssl --ssl-ca=/tls/ca.crt --ssl-verify-server-cert dr_canary -e
+                  "CREATE TABLE IF NOT EXISTS marker (id BIGINT AUTO_INCREMENT PRIMARY KEY, ts TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3));
+                  INSERT INTO marker () VALUES (); FLUSH BINARY LOGS;"
+              env:
+                # MYSQL_PWD читає клієнт mariadb; пароль не потрапляє в аргументи процесу
+                - name: MYSQL_PWD
+                  valueFrom: { secretKeyRef: { name: openmrs-db, key: canary-password } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 64Mi }
+              volumeMounts:
+                - { name: ca, mountPath: /tls, readOnly: true }
+          volumes:
+            - name: ca
+              secret: { secretName: openmrs-db-ca-bundle }

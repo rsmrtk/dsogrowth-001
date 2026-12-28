@@ -1,0 +1,17 @@
+# prod: синхронізація вручну (ADR-0010). Перший sync робить make up, далі лише людина через UI чи CLI.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openmrs-prod
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: openmrs
+  source:
+    repoURL: https://github.com/rsmrtk/dsogrowth-001.git
+    targetRevision: main
+    path: apps/openmrs/overlays/prod
+  destination: { server: https://kubernetes.default.svc, namespace: openmrs }
+  syncPolicy:
+    syncOptions: [PruneLast=true]

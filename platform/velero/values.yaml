@@ -1,0 +1,48 @@
+# Velero: бекап томів (не БД) через Kopia в Garage. БД бекапить оператор фізично з PITR (ADR-0006).
+image:
+  repository: velero/velero
+  tag: v1.18.2@sha256:37396519f399536e5f01427d723565ae69294ec3fb5625cf1c87c09eaa9de16b
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.14.5@sha256:10e721576fcdad8b3cf2824015f8bab859d86282bb70f4492be80bec00ff5d84
+    volumeMounts:
+      - { mountPath: /target, name: plugins }
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 64Mi }
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+upgradeCRDs: false
+credentials:
+  useSecret: true
+  existingSecret: velero-s3
+snapshotsEnabled: false
+deployNodeAgent: true
+nodeAgent:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 512Mi }
+configuration:
+  uploaderType: kopia
+  # Томи потрапляють у бекап лише за анотацією backup.velero.io/backup-volumes
+  defaultVolumesToFsBackup: false
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: velero
+      default: true
+      # caCert додає platform-up.sh з внутрішнього CA кластера
+      config:
+        region: garage
+        s3ForcePathStyle: "true"
+        s3Url: https://garage.garage.svc:3443
+  volumeSnapshotLocation: []

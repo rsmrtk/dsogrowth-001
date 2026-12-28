@@ -1,71 +1,75 @@
 #!/usr/bin/env bash
-# Ініціалізація і налаштування OpenBao. Ідемпотентний: повторний запуск лише оновлює конфіг.
-# Секрети не друкуються: токен іде заголовком із файлу, тіла запитів теж із файлів.
+# Ініціалізація і налаштування OpenBao. Ідемпотентний: повторний запуск лише оновлює конфіг,
+# наявні згенеровані секрети не перезаписуються.
 set -euo pipefail
-CTX=k3d-dsogrowth
-K="kubectl --context $CTX"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="${HOME}/.config/dsogrowth/bao"
-CA_DIR="${HOME}/.config/dsogrowth/ca"
-ADDR=https://127.0.0.1:18200
-umask 077
-mkdir -p "$STATE"
+# shellcheck source=scripts/lib.sh
+. "$ROOT/scripts/lib.sh"
+CA_DIR="$STATE_DIR/ca"
+mkdir -p "$STATE_DIR/bao"
 
-tmp=$(mktemp -d)
-pf=""
-cleanup() { [ -n "$pf" ] && kill "$pf" 2>/dev/null; rm -rf "$tmp"; }
-trap cleanup EXIT
-
-$K -n openbao get secret openbao-tls -o jsonpath='{.data.ca\.crt}' | base64 -d >"$tmp/ca.crt"
-$K -n openbao port-forward pod/openbao-0 18200:8200 >/dev/null 2>&1 &
-pf=$!
-for _ in $(seq 1 30); do
-  curl -s -o /dev/null --cacert "$tmp/ca.crt" "$ADDR/v1/sys/health" && break
-  sleep 1
-done
-
-api() { curl -sS --fail-with-body --cacert "$tmp/ca.crt" -H @"$tmp/hdr" "$@"; }
-
-if [ "$(curl -sS --cacert "$tmp/ca.crt" "$ADDR/v1/sys/init" | jq -r .initialized)" != "true" ]; then
+bao_connect
+if [ "$(curl -sS --cacert "$TMP/bao-ca.crt" https://127.0.0.1:18200/v1/sys/init | jq -r .initialized)" != "true" ]; then
   # Static seal: розпечатування автоматичне, init видає recovery-ключі і root-токен
-  curl -sS --fail-with-body --cacert "$tmp/ca.crt" -X POST \
-    -d '{"recovery_shares":1,"recovery_threshold":1}' "$ADDR/v1/sys/init" >"$STATE/init.json"
-  echo "OpenBao ініціалізовано, ключі в $STATE/init.json (600)"
+  curl -sS --fail-with-body --cacert "$TMP/bao-ca.crt" -X POST \
+    -d '{"recovery_shares":1,"recovery_threshold":1}' https://127.0.0.1:18200/v1/sys/init >"$STATE_DIR/bao/init.json"
+  echo "OpenBao ініціалізовано, ключі в $STATE_DIR/bao/init.json (600)"
+  jq -r '"X-Vault-Token: " + .root_token' "$STATE_DIR/bao/init.json" >"$TMP/bao-hdr"
 fi
-jq -r '"X-Vault-Token: " + .root_token' "$STATE/init.json" >"$tmp/hdr"
-
 for _ in $(seq 1 30); do
-  [ "$(curl -sS --cacert "$tmp/ca.crt" "$ADDR/v1/sys/seal-status" | jq -r .sealed)" = "false" ] && break
+  [ "$(bao sys/seal-status | jq -r .sealed)" = "false" ] && break
   sleep 1
 done
 
-api "$ADDR/v1/sys/mounts" | jq -e '.data["secret/"]' >/dev/null ||
-  api -X POST -d '{"type":"kv","options":{"version":"2"}}' "$ADDR/v1/sys/mounts/secret" >/dev/null
-api "$ADDR/v1/sys/auth" | jq -e '.data["kubernetes/"]' >/dev/null ||
-  api -X POST -d '{"type":"kubernetes"}' "$ADDR/v1/sys/auth/kubernetes" >/dev/null
+bao sys/mounts | jq -e '.data["secret/"]' >/dev/null ||
+  bao sys/mounts/secret -X POST -d '{"type":"kv","options":{"version":"2"}}' >/dev/null
+bao sys/auth | jq -e '.data["kubernetes/"]' >/dev/null ||
+  bao sys/auth/kubernetes -X POST -d '{"type":"kubernetes"}' >/dev/null
 # Без token_reviewer_jwt OpenBao в поді перевіряє токени власним ServiceAccount (auth-delegator)
-api -X POST -d '{"kubernetes_host":"https://kubernetes.default.svc"}' "$ADDR/v1/auth/kubernetes/config" >/dev/null
+bao auth/kubernetes/config -X POST -d '{"kubernetes_host":"https://kubernetes.default.svc"}' >/dev/null
 
-jq -n --rawfile p "$ROOT/platform/openbao/policy-eso.hcl" '{policy: $p}' >"$tmp/policy.json"
-api -X PUT -d @"$tmp/policy.json" "$ADDR/v1/sys/policies/acl/eso-read" >/dev/null
-api -X POST -d '{
-  "bound_service_account_names": ["external-secrets"],
-  "bound_service_account_namespaces": ["external-secrets"],
-  "audience": "openbao",
-  "token_policies": ["eso-read"],
-  "token_ttl": "1h"
-}' "$ADDR/v1/auth/kubernetes/role/external-secrets" >/dev/null
+# Кожне сховище ESO має свою роль, свій ServiceAccount і читає лише свій префікс:
+# <роль> <ServiceAccount у external-secrets> <префікс kv>
+while read -r role sa prefix; do
+  jq -n --arg p "$prefix" '{policy: ("path \"secret/data/" + $p + "/*\" {\n  capabilities = [\"read\"]\n}\n")}' >"$TMP/policy.json"
+  bao "sys/policies/acl/eso-$prefix" -X PUT -d @"$TMP/policy.json" >/dev/null
+  jq -n --arg sa "$sa" --arg p "eso-$prefix" '{
+    bound_service_account_names: [$sa], bound_service_account_namespaces: ["external-secrets"],
+    audience: "openbao", token_policies: [$p], token_ttl: "1h"}' >"$TMP/role.json"
+  bao "auth/kubernetes/role/$role" -X POST -d @"$TMP/role.json" >/dev/null
+done <<'EOF'
+external-secrets external-secrets platform
+eso-storage eso-storage storage
+eso-openmrs eso-openmrs openmrs
+eso-velero eso-velero velero
+EOF
 
 # Кореневий CA: першоджерело лишається на Mac (OpenBao живе й помирає з кластером), споживачі в кластері читають з OpenBao
-jq -n --rawfile c "$CA_DIR/root.crt" --rawfile k "$CA_DIR/root.key" '{data: {"tls.crt": $c, "tls.key": $k}}' >"$tmp/ca.json"
-api -X POST -d @"$tmp/ca.json" "$ADDR/v1/secret/data/platform/root-ca" >/dev/null
+jq -n --rawfile c "$CA_DIR/root.crt" --rawfile k "$CA_DIR/root.key" '{"tls.crt": $c, "tls.key": $k}' >"$TMP/ca.json"
+bao_put platform/root-ca "$TMP/ca.json"
 
 # Пароль облікового запису ops в Argo CD: генерується один раз, далі береться з Mac (імітація менеджера паролів)
-PASS_FILE="${HOME}/.config/dsogrowth/argocd-ops.pass"
+PASS_FILE="$STATE_DIR/argocd-ops.pass"
 [ -s "$PASS_FILE" ] || openssl rand -base64 24 | tr -d '\n' >"$PASS_FILE"
 # htpasswd дає префікс $2y, Argo CD (Go bcrypt) очікує $2a
 bcrypt=$(htpasswd -niBC 10 ops <"$PASS_FILE" | cut -d: -f2 | sed "s/^.2y/\$2a/")
-jq -n --rawfile p "$PASS_FILE" --arg b "$bcrypt" '{data: {password: $p, bcrypt: $b}}' >"$tmp/argo.json"
-api -X POST -d @"$tmp/argo.json" "$ADDR/v1/secret/data/platform/argocd" >/dev/null
+jq -n --rawfile p "$PASS_FILE" --arg b "$bcrypt" '{password: $p, bcrypt: $b}' >"$TMP/argo.json"
+bao_put platform/argocd "$TMP/argo.json"
 
-echo "OpenBao налаштовано: kv-v2 secret/, kubernetes auth, роль external-secrets, platform/root-ca, platform/argocd"
+# Згенеровані секрети. Значення йдуть через env, а не аргументи, тож не видні в списку процесів.
+pw() { openssl rand -base64 33 | tr -d '/+=\n' | cut -c1-32; }
+gen_garage() { R=$(openssl rand -hex 32) A=$(openssl rand -base64 32) jq -n '{rpc_secret: env.R, admin_token: env.A}'; }
+gen_db() {
+  R=$(pw) O=$(pw) M=$(pw) C=$(pw) jq -n '{"root-password": env.R, "openmrs-password": env.O,
+    "monitoring-password": env.M, "canary-password": env.C}'
+}
+# SSE-C: 32 байти в base64. Без цього ключа бекапи БД не розшифрувати
+gen_ssec() { S=$(openssl rand -base64 32) jq -n '{"customer-key": env.S}'; }
+# Без цього Velero взяв би вбудований статичний пароль репозиторію Kopia
+gen_kopia() { P=$(pw) jq -n '{"repository-password": env.P}'; }
+bao_ensure storage/garage gen_garage
+bao_ensure openmrs/db gen_db
+bao_ensure openmrs/backup-ssec gen_ssec
+bao_ensure velero/kopia gen_kopia
+
+echo "OpenBao налаштовано: kv-v2, kubernetes auth, ролі ESO (platform, storage, openmrs, velero), секрети"

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - db/externalsecrets.yaml
+  - db/mariadb.yaml
+  - db/sql.yaml
+  - db/backup.yaml
+  - db/canary.yaml
+  - db/restore-test.yaml
+configMapGenerator:
+  - name: restore-test
+    files: [db/restore-test.sh]

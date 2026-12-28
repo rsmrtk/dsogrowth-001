@@ -1,0 +1,76 @@
+# Primary + 1 репліка з асинхронною реплікацією. Реплікація тут не заява про HA:
+# PITR в mariadb-operator 26.10 працює лише в цій топології. Перевірка failover на етапі 8 (ADR-0006).
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: openmrs-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    # стан: Argo ніколи не видаляє БД, навіть якщо маніфест зникне з Git
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  image: docker.io/library/mariadb:10.11.7@sha256:27292753bb759cd22be72e3c8192f1259ef47010c8634b5da0bc886845efe9fd
+  rootPasswordSecretKeyRef: { name: openmrs-db, key: root-password }
+  replicas: 2
+  replication:
+    enabled: true
+    primary:
+      autoFailover: true
+    # Агент (архівація binlog для PITR) і init-контейнер оператора теж мають пройти політику Kyverno
+    agent:
+      image: ghcr.io/mariadb-operator/mariadb-operator@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+    initContainer:
+      image: ghcr.io/mariadb-operator/mariadb-operator@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+  storage:
+    size: 5Gi
+  pointInTimeRecoveryRef: { name: openmrs-db }
+  tls:
+    enabled: true
+    required: true
+    serverCertIssuerRef: { name: cluster-internal-ca, kind: ClusterIssuer }
+    clientCertIssuerRef: { name: cluster-internal-ca, kind: ClusterIssuer }
+  myCnf: |
+    [mariadb]
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_general_ci
+    # ROW обов'язковий: схема OpenMRS викликає UUID() (62 місця), STATEMENT дав би розбіжність на репліці
+    binlog_format=ROW
+    innodb_buffer_pool_size=384M
+    max_allowed_packet=256M
+  affinity:
+    antiAffinityEnabled: true
+  podDisruptionBudget:
+    maxUnavailable: 1
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile: { type: RuntimeDefault }
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+  volumes:
+    - { name: tmp, emptyDir: {} }
+    - { name: run, emptyDir: {} }
+  volumeMounts:
+    - { name: tmp, mountPath: /tmp }
+    - { name: run, mountPath: /run/mysqld }

@@ -1,0 +1,31 @@
+# Образ оператора за digest: він же підставляється в агент і init-контейнери подів БД,
+# які мають пройти політику Kyverno в просторі імен openmrs.
+image:
+  digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+podSecurityContext: &psc
+  runAsNonRoot: true
+  runAsUser: 65532
+  seccompProfile: { type: RuntimeDefault }
+securityContext: &sc
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+webhook:
+  podSecurityContext: *psc
+  securityContext: *sc
+  image:
+    digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+certController:
+  podSecurityContext: *psc
+  securityContext: *sc
+  image:
+    digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

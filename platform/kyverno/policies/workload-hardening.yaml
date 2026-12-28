@@ -25,6 +25,7 @@ spec:
             - argocd
             - openbao
             - external-secrets
+            - velero
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]

@@ -27,3 +27,33 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     gateway-access: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: garage
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openmrs
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mariadb-operator
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Виняток з restricted: node-agent Velero читає томи подів через hostPath /var/lib/kubelet/pods від root (ADR-0007)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: velero
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: restricted

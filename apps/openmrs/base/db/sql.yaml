@@ -1,0 +1,108 @@
+# Окремі користувачі з мінімальними правами: застосунок, моніторинг, канарка DR.
+# Бекапи робить оператор (mariadb-backup) від root; це відома прогалина (ADR-0006).
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: openmrs
+  annotations: { argocd.argoproj.io/sync-wave: "1", argocd.argoproj.io/sync-options: "Prune=false,Delete=false" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  characterSet: utf8mb4
+  collate: utf8mb4_general_ci
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: openmrs
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  passwordSecretKeyRef: { name: openmrs-db, key: openmrs-password }
+  host: "%"
+  maxUserConnections: 50
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: openmrs
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  privileges: ["ALL PRIVILEGES"]
+  database: openmrs
+  table: "*"
+  username: openmrs
+  host: "%"
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: monitoring
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  passwordSecretKeyRef: { name: openmrs-db, key: monitoring-password }
+  host: "%"
+  maxUserConnections: 3
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: monitoring
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  privileges: ["PROCESS", "REPLICATION CLIENT", "SELECT"]
+  database: "*"
+  table: "*"
+  username: monitoring
+  host: "%"
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: dr-canary
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  name: dr_canary
+  mariaDbRef: { name: openmrs-db }
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: canary
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  passwordSecretKeyRef: { name: openmrs-db, key: canary-password }
+  host: "%"
+  maxUserConnections: 2
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: canary
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  privileges: ["CREATE", "INSERT", "SELECT"]
+  database: dr_canary
+  table: "*"
+  username: canary
+  host: "%"
+---
+# RELOAD потрібен лише для FLUSH BINARY LOGS у канарці (див. canary.yaml)
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: canary-reload
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  mariaDbRef: { name: openmrs-db }
+  privileges: ["RELOAD"]
+  database: "*"
+  table: "*"
+  username: canary
+  host: "%"
