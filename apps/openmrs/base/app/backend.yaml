@@ -46,6 +46,8 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
+  # перший старт (схема БД, модулі) довший за типові 600 с; межа як у startupProbe (60 хв)
+  progressDeadlineSeconds: 3600
   strategy: { type: Recreate }
   selector:
     matchLabels: { app.kubernetes.io/name: openmrs-backend }
