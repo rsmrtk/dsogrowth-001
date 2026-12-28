@@ -84,5 +84,6 @@ bao_ensure monitoring/grafana gen_grafana
 # Порожній токен означає "Telegram не налаштовано"; справжні значення кладе `make telegram`
 gen_telegram() { jq -n '{"bot-token": "", "chat-id": "0"}'; }
 bao_ensure monitoring/telegram gen_telegram
+bao_ensure platform/telegram gen_telegram
 
 echo "OpenBao налаштовано: kv-v2, kubernetes auth, ролі ESO (platform, storage, openmrs, velero, monitoring, openmrs-dev), секрети"
