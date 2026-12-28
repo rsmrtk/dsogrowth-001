@@ -10,6 +10,7 @@ resources:
   - app/backend.yaml
   - app/frontend.yaml
   - app/route.yaml
+  - app/networkpolicy.yaml
 configMapGenerator:
   - name: restore-test
     files: [db/restore-test.sh]

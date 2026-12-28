@@ -24,3 +24,4 @@ spec:
     - { group: autoscaling, kind: HorizontalPodAutoscaler }
     - { group: policy, kind: PodDisruptionBudget }
     - { group: gateway.networking.k8s.io, kind: HTTPRoute }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
