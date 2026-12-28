@@ -17,6 +17,8 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: openmrs-data
+  # мітка застосунку: за нею Velero відновлює том разом з Deployment (docs/runbooks/restore.md)
+  labels: { app.kubernetes.io/name: openmrs-backend }
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
@@ -36,6 +38,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
+  labels: { app.kubernetes.io/name: openmrs-backend }
   annotations:
     argocd.argoproj.io/sync-wave: "2"
 spec:

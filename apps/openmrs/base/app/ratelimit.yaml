@@ -1,0 +1,15 @@
+# Обмеження частоти запитів на вході (локальний ліміт у кожному поді Envoy). Перебір паролів додатково
+# стримує блокування облікового запису в самому OpenMRS після 7 невдалих входів (налаштування upstream).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: openmrs-ratelimit
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: openmrs }
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        # SPA при першому завантаженні тягне кілька сотень файлів: ліміт з запасом на це
+        - limit: { requests: 400, unit: Second }

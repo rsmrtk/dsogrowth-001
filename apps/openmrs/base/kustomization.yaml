@@ -7,6 +7,7 @@ resources:
   - app/backend.yaml
   - app/frontend.yaml
   - app/route.yaml
+  - app/ratelimit.yaml
   - app/networkpolicy.yaml
 configMapGenerator:
   - name: frontend-nginx
