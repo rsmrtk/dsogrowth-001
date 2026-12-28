@@ -1,0 +1,13 @@
+# Корінь app-of-apps може створювати лише Application в argocd і нічого більше
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bootstrap
+  namespace: argocd
+spec:
+  sourceRepos: ["https://github.com/rsmrtk/dsogrowth-001.git"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: argocd }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: argoproj.io, kind: Application }

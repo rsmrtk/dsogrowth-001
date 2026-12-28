@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/rsmrtk/dsogrowth-001.git
+    targetRevision: main
+    path: platform/kyverno/policies
+  destination: { server: https://kubernetes.default.svc, namespace: kyverno }
+  # Політики без стану: prune і selfHeal безпечні
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

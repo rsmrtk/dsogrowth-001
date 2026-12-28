@@ -1,0 +1,13 @@
+# Платформні політики: лише ValidatingPolicy Kyverno, жодних інших типів
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  sourceRepos: ["https://github.com/rsmrtk/dsogrowth-001.git"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: kyverno }
+  clusterResourceWhitelist:
+    - { group: policies.kyverno.io, kind: ValidatingPolicy }
+  namespaceResourceWhitelist: []

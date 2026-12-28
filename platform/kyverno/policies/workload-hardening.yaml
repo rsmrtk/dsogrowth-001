@@ -1,0 +1,52 @@
+# Базові вимоги до будь-якого пода поза системними просторами імен.
+# PSA restricted уже вимагає non-root і drop ALL; тут вони дублюються як захист у глибину
+# і додаються digest, ресурси та read-only root FS, яких PSA не перевіряє.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: workload-hardening
+spec:
+  validationActions: [Deny]
+  autogen:
+    podControllers:
+      controllers: [deployments, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-public
+            - kube-node-lease
+            - cert-manager
+            - envoy-gateway-system
+            - kyverno
+            - argocd
+            - openbao
+            - external-secrets
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+    - expression: variables.containers.all(c, c.image.matches('@sha256:[a-f0-9]{64}$'))
+      message: "образ має бути закріплений за digest (@sha256:...); теги, зокрема latest, заборонені"
+    - expression: >-
+        variables.containers.all(c,
+          'cpu' in c.?resources.?requests.orValue({}) &&
+          'memory' in c.?resources.?requests.orValue({}) &&
+          'memory' in c.?resources.?limits.orValue({}))
+      message: "кожен контейнер має мати requests.cpu, requests.memory і limits.memory"
+    - expression: >-
+        variables.containers.all(c,
+          c.?securityContext.?runAsNonRoot.orValue(object.spec.?securityContext.?runAsNonRoot.orValue(false)) == true)
+      message: "контейнер має працювати не від root (runAsNonRoot: true)"
+    - expression: variables.containers.all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true)
+      message: "потрібен securityContext.readOnlyRootFilesystem: true"
+    - expression: variables.containers.all(c, 'ALL' in c.?securityContext.?capabilities.?drop.orValue([]))
+      message: "потрібен securityContext.capabilities.drop: [ALL]"

@@ -1,0 +1,26 @@
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao
+spec:
+  # Сховище доступне лише переліченим просторам імен, а не всьому кластеру
+  conditions:
+    - namespaces: [cert-manager, argocd]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider:
+        type: Secret
+        namespace: openbao
+        name: openbao-tls
+        key: ca.crt
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: external-secrets
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets
+            audiences: [openbao]
