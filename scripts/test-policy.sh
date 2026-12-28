@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Перевірка admission: правильний под проходить, кожне порушення окремо відхиляється.
+# Простір імен з PSA baseline, тож відмову дає саме Kyverno, а не PSA.
 # Лише --dry-run=server: запит проходить вебхуки Kyverno, але в кластері нічого не створюється.
 set -euo pipefail
 K="kubectl --context k3d-dsogrowth"
-NS=smoke
+NS=policy-test
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMG='nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6'
+
+$K apply -f "$ROOT/tests/policy/namespace.yaml" >/dev/null
 
 good=$(jq -n --arg img "$IMG" '{
   apiVersion: "v1", kind: "Pod", metadata: {name: "policy-probe"},
@@ -25,8 +29,8 @@ probe() {
   out=$(jq "$2" <<<"$good" | $K -n "$NS" apply --dry-run=server -f - 2>&1) && rc=0 || rc=$?
   if [ "$3" = allow ] && [ $rc -eq 0 ]; then
     echo "OK    $1: прийнято"
-  elif [ "$3" = deny ] && [ $rc -ne 0 ] && grep -q "$4" <<<"$out"; then
-    echo "OK    $1: відхилено ($4)"
+  elif [ "$3" = deny ] && [ $rc -ne 0 ] && grep -q "workload-hardening" <<<"$out" && grep -q "$4" <<<"$out"; then
+    echo "OK    $1: відхилено Kyverno ($4)"
   else
     echo "FAIL  $1: rc=$rc, очікувано $3"; echo "$out" | head -3; fail=1
   fi

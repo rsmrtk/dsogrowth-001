@@ -1,0 +1,9 @@
+# PSA baseline навмисно: baseline не перевіряє runAsNonRoot і drop ALL,
+# тож відмову в цьому просторі імен може дати лише Kyverno (другий рубіж).
+# Подів тут не буває: тест працює лише через --dry-run=server.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: policy-test
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

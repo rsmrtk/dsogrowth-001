@@ -25,6 +25,7 @@ $K -n openbao wait --for=condition=Ready certificate/openbao-tls --timeout=120s
 # Без --wait: под не стає Ready, доки OpenBao не ініціалізовано
 $HELM openbao oci://ghcr.io/openbao/charts/openbao --version 0.30.9 \
   --namespace openbao --values "$ROOT/platform/openbao/values.yaml"
+until $K -n openbao get pod openbao-0 >/dev/null 2>&1; do sleep 2; done
 $K -n openbao wait --for=jsonpath='{.status.phase}'=Running pod/openbao-0 --timeout=300s
 "$ROOT/scripts/bao-bootstrap.sh"
 $K -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=120s

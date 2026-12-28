@@ -7,6 +7,7 @@ OpenMRS 3 Reference Application 3.8.0 у локальному кластері k
 ```
 make check   # статичні перевірки
 make up      # кластер і все інше
+make test    # тести на живому кластері
 make down    # прибрати кластер
 ```
 
@@ -17,6 +18,10 @@ make down    # прибрати кластер
 printf 'nameserver 127.0.0.1\nport 53535\n' | sudo tee /etc/resolver/rsmrtk-camp.online
 ```
 Перший `make up` створює корінь CA у `~/.config/dsogrowth/ca` і додає його в keychain (macOS попросить підтвердження). `make purge` прибирає і це.
+
+Адреси (лише з цього Mac): https://argocd.rsmrtk-camp.online. Обліковий запис `admin` в Argo CD вимкнено. Вхід: логін `ops`, пароль `make argocd-password` копіює в буфер обміну, у термінал він не виводиться.
+
+Локальний стан поза репо: `~/.config/dsogrowth/` (CA, ключ static seal і recovery-ключ OpenBao, пароль ops; усе з правами 600).
 
 ## Чому доставка лише pull-моделлю
 
@@ -31,6 +36,8 @@ CI на GitHub не має облікових даних кластера і н�
 | Приватний CA, довіра лише на цьому Mac | ACME або керований приватний CA |
 | dnsmasq на Mac | публічна або приватна DNS-зона |
 | Garage на тому ж диску, без Object Lock | S3 з Object Lock в окремому акаунті |
-| Unseal OpenBao локально | auto-unseal через KMS |
+| Ключ static seal OpenBao у Secret поруч із даними | auto-unseal через KMS |
+| Локальний обліковий запис `ops` в Argo CD | SSO через OIDC |
+| Одна репліка OpenBao, Kyverno, Argo CD | HA: 3 репліки з PDB |
 
 Рішення: [docs/adr](docs/adr). Звіти етапів: [docs/reports](docs/reports).
