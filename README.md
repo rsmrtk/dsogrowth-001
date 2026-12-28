@@ -34,6 +34,8 @@ printf 'nameserver 127.0.0.1\nport 53535\n' | sudo tee /etc/resolver/rsmrtk-camp
 
 Сповіщення (Alertmanager і Argo CD) у Telegram: `make telegram` питає токен бота і chat id і кладе їх в OpenBao. Runbooks: [docs/runbooks](docs/runbooks).
 
+Після перезапуску Mac чи OrbStack кластер піднімається сам (контейнери k3d `unless-stopped`), але Cilium втрачає bpffs і старі IP вузлів. `make up` це виправляє і нічого не перестворює.
+
 Локальний стан поза репо: `~/.config/dsogrowth/` (CA, ключ static seal і recovery-ключ OpenBao, пароль ops; усе з правами 600).
 
 ## Чому доставка лише pull-моделлю

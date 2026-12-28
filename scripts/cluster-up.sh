@@ -24,5 +24,19 @@ helm upgrade --install cilium cilium \
   --kube-context "$CTX" --namespace kube-system \
   --values "$ROOT/cluster/cilium-values.yaml" --wait --timeout 10m
 
+# Після перезапуску OrbStack вузли k3d отримують нові IP, а Cilium тримає старі в CiliumNode:
+# тунелі ведуть не туди, і поди на різних вузлах не бачать одне одного. Тоді перезапускаємо агентів.
+stale=0
+for node in $(docker ps --filter "label=k3d.cluster=${CLUSTER}" --format '{{.Names}}' | grep -E -- '-(server|agent)-'); do
+  ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$node")
+  known=$(kubectl --context "$CTX" get ciliumnode "$node" -o jsonpath='{.spec.addresses[?(@.type=="InternalIP")].ip}' 2>/dev/null || true)
+  [ -z "$known" ] || [ "$known" = "$ip" ] || stale=1
+done
+if [ "$stale" = 1 ]; then
+  echo "Cilium має застарілі IP вузлів: перезапуск агентів"
+  kubectl --context "$CTX" -n kube-system rollout restart ds/cilium
+  kubectl --context "$CTX" -n kube-system rollout status ds/cilium --timeout=300s
+fi
+
 kubectl --context "$CTX" wait --for=condition=Ready nodes --all --timeout=300s
 kubectl --context "$CTX" get nodes -L topology.kubernetes.io/zone
