@@ -1,37 +1,105 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
   "timezone": "Europe/Kyiv",
-  "schedule": ["before 7am on monday"],
-  "labels": ["dependencies"],
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "labels": [
+    "dependencies"
+  ],
   "prConcurrentLimit": 5,
   "minimumReleaseAge": "3 days",
   "customManagers": [
     {
       "customType": "regex",
       "description": "Upstream-образи для дзеркала (images/images.txt): тег і digest",
-      "managerFilePatterns": ["/^images/images\\.txt$/"],
-      "matchStrings": ["^\\S+ (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})$"],
+      "managerFilePatterns": [
+        "/^images/images\\.txt$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)\\S+ (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
       "datasourceTemplate": "docker"
     },
     {
       "customType": "regex",
       "description": "Версії Helm-чартів у scripts/platform-up.sh",
-      "managerFilePatterns": ["/^scripts/platform-up\\.sh$/"],
-      "matchStrings": ["\\$HELM \\S+ (?<depName>\\S+) --repo (?<registryUrl>\\S+) --version (?<currentValue>\\S+)"],
+      "managerFilePatterns": [
+        "/^scripts/platform-up\\.sh$/"
+      ],
+      "matchStrings": [
+        "\\$HELM \\S+ (?<depName>\\S+) --repo (?<registryUrl>\\S+) --version (?<currentValue>\\S+)"
+      ],
       "datasourceTemplate": "helm"
+    },
+    {
+      "customType": "regex",
+      "description": "Helm-чарти з OCI-реєстрів у scripts/platform-up.sh (cert-manager, OpenBao, Envoy Gateway)",
+      "managerFilePatterns": [
+        "/^scripts/platform-up\\.sh$/"
+      ],
+      "matchStrings": [
+        "\\$HELM \\S+ oci://(?<depName>\\S+) --version (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
     {
+      "description": "Власне дзеркало оновлюється лише через images/images.txt і CI (підпис), не напряму",
+      "matchPackageNames": [
+        "ghcr.io/rsmrtk/**"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "OpenMRS сумісний з MariaDB 10.11 LTS (compose upstream): лише патчі в межах 10.11",
+      "matchPackageNames": [
+        "docker.io/library/mariadb"
+      ],
+      "allowedVersions": "/^10\\.11\\./"
+    },
+    {
+      "description": "Velero оновлюється одним PR: чарт, сервер, плагін і дзеркало мають збігатися",
+      "matchPackageNames": [
+        "velero",
+        "velero/velero",
+        "docker.io/velero/velero",
+        "velero/velero-plugin-for-aws"
+      ],
+      "groupName": "velero"
+    },
+    {
+      "description": "Kubernetes-образ утиліт тримаємо на мінорі версії кластера (k3s 1.35)",
+      "matchPackageNames": [
+        "docker.io/alpine/k8s"
+      ],
+      "allowedVersions": "/^1\\.35\\./"
+    },
+    {
       "description": "Мажорні оновлення лише вручну після читання змін",
-      "matchUpdateTypes": ["major"],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "dependencyDashboardApproval": true
     },
     {
       "description": "Оновлення образу тягне за собою make sync-images: CI перевіряє, що маніфести збігаються з images.txt",
-      "matchFileNames": ["images/images.txt"],
-      "prBodyNotes": ["Після merge цього PR CI підпише нові образи; у тому ж PR запустіть `make sync-images` і закомітьте маніфести."]
+      "matchFileNames": [
+        "images/images.txt"
+      ],
+      "prBodyNotes": [
+        "Після merge цього PR CI підпише нові образи; у тому ж PR запустіть `make sync-images` і закомітьте маніфести."
+      ]
     }
-  ]
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^platform/.+\\.yaml$/"
+    ]
+  }
 }
