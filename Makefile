@@ -1,7 +1,7 @@
 # DSOGrowth-001: OpenMRS 3 у локальному k3d. Кожна ціль окремі рядки, помилка зупиняє make.
 CTX := k3d-dsogrowth
 
-.PHONY: help bootstrap platform dns up down purge check test argocd-password openmrs-password backup-test test-app test-alert telegram sync-images
+.PHONY: help bootstrap platform dns up down purge check test argocd-password openmrs-password backup-test test-app test-alert telegram sync-images test-gitops dr-drill
 
 help:
 	@echo "up         ca, кластер, платформа, dnsmasq"
@@ -13,6 +13,8 @@ help:
 	@echo "test-app     застосунок: REST (вхід, пацієнт, пошук, дефолтний пароль не працює) і UI у Chromium"
 	@echo "openmrs-password скопіювати пароль admin OpenMRS у буфер обміну (не друкується)"
 	@echo "test-alert   штучний збій backend і перевірка, що page-алерт спрацював (застосунок недоступний ~10-15 хв)"
+	@echo "test-gitops  зміна в Git доходить до prod через Argo CD і відкочується git revert (два коміти в main)"
+	@echo "dr-drill     DR-вправа: втрата primary БД і тому backend, вимір RTO/RPO (застосунок недоступний ~15 хв)"
 	@echo "telegram     записати токен бота і chat id для сповіщень в OpenBao (вводиться без відлуння)"
 	@echo "argocd-password  скопіювати пароль ops для Argo CD у буфер обміну (не друкується)"
 
@@ -68,3 +70,9 @@ telegram:
 
 sync-images:
 	./scripts/sync-images.sh
+
+test-gitops:
+	./scripts/test-gitops.sh
+
+dr-drill:
+	./scripts/dr-drill.sh

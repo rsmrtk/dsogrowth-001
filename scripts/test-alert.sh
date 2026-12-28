@@ -12,7 +12,12 @@ port_forward monitoring svc/kube-prometheus-stack-alertmanager 19093 9093
 sleep 3
 active() { curl -sf "http://127.0.0.1:19093/api/v2/alerts?active=true&filter=alertname%3D%22$ALERT%22" | jq 'length'; }
 
-[ "$(active)" = 0 ] || { echo "FAIL: $ALERT уже активний до збою"; exit 1; }
+# Алерт міг лишитись від попереднього простою (rollout backend): чекаємо, поки вікно 5m очиститься
+w=$(date +%s)
+until [ "$(active)" = 0 ]; do
+  [ $(( $(date +%s) - w )) -lt 1200 ] || { echo "FAIL: $ALERT активний ще до збою і не згасає 20 хв"; exit 1; }
+  sleep 15
+done
 start=$(date +%s)
 $K -n openmrs scale deploy/backend --replicas=0 >/dev/null
 echo "$(date -u +%H:%M:%S) збій: backend зменшено до 0"
