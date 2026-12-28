@@ -1,0 +1,23 @@
+# Синтетичний клієнт: HTTPS через Envoy з перевіркою сертифіката (локальний кореневий CA) і заголовком Host.
+# Він же дає постійний потік запитів для SLI доступності.
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 64Mi }
+extraConfigmapMounts:
+  - name: root-ca
+    mountPath: /etc/blackbox/ca
+    configMap: blackbox-root-ca
+    readOnly: true
+config:
+  modules:
+    https_openmrs:
+      prober: http
+      timeout: 10s
+      http:
+        valid_status_codes: [200]
+        headers:
+          Host: openmrs.rsmrtk-camp.online
+        tls_config:
+          ca_file: /etc/blackbox/ca/ca.crt
+          server_name: openmrs.rsmrtk-camp.online
+        fail_if_not_ssl: true

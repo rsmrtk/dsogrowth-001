@@ -42,6 +42,7 @@ external-secrets external-secrets platform
 eso-storage eso-storage storage
 eso-openmrs eso-openmrs openmrs
 eso-velero eso-velero velero
+eso-monitoring eso-monitoring monitoring
 EOF
 
 # Кореневий CA: першоджерело лишається на Mac (OpenBao живе й помирає з кластером), споживачі в кластері читають з OpenBao
@@ -74,5 +75,10 @@ bao_ensure openmrs/db gen_db
 bao_ensure openmrs/backup-ssec gen_ssec
 bao_ensure velero/kopia gen_kopia
 bao_ensure openmrs/app gen_app
+gen_grafana() { P=$(pw) jq -n '{"admin-user": "admin", "admin-password": env.P}'; }
+bao_ensure monitoring/grafana gen_grafana
+# Порожній токен означає "Telegram не налаштовано"; справжні значення кладе `make telegram`
+gen_telegram() { jq -n '{"bot-token": "", "chat-id": "0"}'; }
+bao_ensure monitoring/telegram gen_telegram
 
-echo "OpenBao налаштовано: kv-v2, kubernetes auth, ролі ESO (platform, storage, openmrs, velero), секрети"
+echo "OpenBao налаштовано: kv-v2, kubernetes auth, ролі ESO (platform, storage, openmrs, velero, monitoring), секрети"

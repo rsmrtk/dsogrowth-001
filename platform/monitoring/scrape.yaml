@@ -1,0 +1,30 @@
+# Метрики проксі Envoy (запити до OpenMRS, коди, латентність)
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: envoy-edge
+  namespace: monitoring
+spec:
+  namespaceSelector: { matchNames: [envoy-gateway-system] }
+  selector:
+    matchLabels: { gateway.envoyproxy.io/owning-gateway-name: edge }
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+      interval: 30s
+---
+# Синтетична перевірка OpenMRS через повний шлях: Envoy, TLS, маршрут, backend і його БД
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: openmrs
+  namespace: monitoring
+spec:
+  interval: 30s
+  module: https_openmrs
+  prober:
+    url: blackbox-prometheus-blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static: ["https://ENVOY_SERVICE.envoy-gateway-system.svc/openmrs/health/alive"]
+      labels: { service: openmrs }

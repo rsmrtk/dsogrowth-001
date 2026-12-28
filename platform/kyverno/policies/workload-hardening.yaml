@@ -26,6 +26,7 @@ spec:
             - openbao
             - external-secrets
             - velero
+            - monitoring
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]

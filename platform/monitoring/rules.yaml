@@ -1,0 +1,136 @@
+# SLO OpenMRS і алерти (ADR-0013). Цілі задані наперед і перевіряються вимірами, а не заявляються як досягнуті.
+#   Доступність: 99.5% успішних синтетичних перевірок /openmrs/health/alive за 30 днів (бюджет помилок 0.5%).
+#   Латентність: 95% запитів до backend через Envoy швидші за 1 с за 30 днів (бюджет 5%).
+# Burn-rate за схемою multiwindow (Google SRE Workbook): page при 14.4x (1h/5m) і 6x (6h/30m), ticket при 1x (3d/6h).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: openmrs-slo
+  namespace: monitoring
+spec:
+  groups:
+    - name: openmrs-slo-recording
+      interval: 30s
+      rules:
+        - record: openmrs:availability_errors:ratio_rate5m
+          expr: 1 - avg_over_time(probe_success{service="openmrs"}[5m])
+        - record: openmrs:availability_errors:ratio_rate30m
+          expr: 1 - avg_over_time(probe_success{service="openmrs"}[30m])
+        - record: openmrs:availability_errors:ratio_rate1h
+          expr: 1 - avg_over_time(probe_success{service="openmrs"}[1h])
+        - record: openmrs:availability_errors:ratio_rate6h
+          expr: 1 - avg_over_time(probe_success{service="openmrs"}[6h])
+        - record: openmrs:availability_errors:ratio_rate3d
+          expr: 1 - avg_over_time(probe_success{service="openmrs"}[3d])
+        - record: openmrs:latency_slow:ratio_rate5m
+          expr: >-
+            1 - (
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[5m]))
+              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[5m]))
+            )
+        - record: openmrs:latency_slow:ratio_rate1h
+          expr: >-
+            1 - (
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[1h]))
+              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[1h]))
+            )
+        - record: openmrs:latency_slow:ratio_rate6h
+          expr: >-
+            1 - (
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[6h]))
+              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[6h]))
+            )
+        - record: openmrs:latency_slow:ratio_rate30m
+          expr: >-
+            1 - (
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000"}[30m]))
+              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[30m]))
+            )
+
+    - name: openmrs-slo-alerts
+      rules:
+        - alert: OpenMRSAvailabilityBudgetBurnFast
+          expr: >-
+            openmrs:availability_errors:ratio_rate1h > (14.4 * 0.005)
+            and openmrs:availability_errors:ratio_rate5m > (14.4 * 0.005)
+          for: 2m
+          labels: { severity: page }
+          annotations:
+            summary: "OpenMRS недоступний: бюджет помилок доступності горить у 14.4 раза швидше норми"
+            description: "Частка невдалих синтетичних перевірок за 1 год {{ $value | humanizePercentage }}. За такої швидкості місячний бюджет закінчиться за ~2 дні."
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-availability.md
+        - alert: OpenMRSAvailabilityBudgetBurnSlow
+          expr: >-
+            openmrs:availability_errors:ratio_rate6h > (6 * 0.005)
+            and openmrs:availability_errors:ratio_rate30m > (6 * 0.005)
+          for: 15m
+          labels: { severity: page }
+          annotations:
+            summary: "OpenMRS частково недоступний: бюджет помилок горить у 6 разів швидше норми"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-availability.md
+        - alert: OpenMRSAvailabilityBudgetBurnTicket
+          expr: >-
+            openmrs:availability_errors:ratio_rate3d > 0.005
+            and openmrs:availability_errors:ratio_rate6h > 0.005
+          for: 1h
+          labels: { severity: ticket }
+          annotations:
+            summary: "Доступність OpenMRS за 3 дні нижча за SLO 99.5%"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-availability.md
+        - alert: OpenMRSLatencyBudgetBurnFast
+          expr: >-
+            openmrs:latency_slow:ratio_rate1h > (14.4 * 0.05)
+            and openmrs:latency_slow:ratio_rate5m > (14.4 * 0.05)
+          for: 2m
+          labels: { severity: page }
+          annotations:
+            summary: "OpenMRS повільний: понад 72% запитів до backend довші за 1 с"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-latency.md
+        - alert: OpenMRSLatencyBudgetBurnSlow
+          expr: >-
+            openmrs:latency_slow:ratio_rate6h > (6 * 0.05)
+            and openmrs:latency_slow:ratio_rate30m > (6 * 0.05)
+          for: 15m
+          labels: { severity: ticket }
+          annotations:
+            summary: "OpenMRS повільний: понад 30% запитів до backend довші за 1 с протягом годин"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/openmrs-latency.md
+
+    - name: openmrs-data-safety
+      rules:
+        - alert: OpenMRSSyntheticProbeMissing
+          expr: absent(probe_success{service="openmrs"})
+          for: 10m
+          labels: { severity: ticket }
+          annotations:
+            summary: "Немає даних синтетичної перевірки OpenMRS: SLO доступності сліпий"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/monitoring-blind.md
+        - alert: MariaDBPhysicalBackupStale
+          expr: >-
+            time() - max(kube_job_status_completion_time{namespace="openmrs", job_name=~"openmrs-db-[0-9]+"}) > 7 * 3600
+            or absent(kube_job_status_completion_time{namespace="openmrs", job_name=~"openmrs-db-[0-9]+"})
+          for: 15m
+          labels: { severity: ticket }
+          annotations:
+            summary: "Повний бекап MariaDB старший за 7 год (розклад кожні 6 год)"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/backup-stale.md
+        - alert: DRCanaryStale
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="openmrs", cronjob="dr-canary"} > 20 * 60
+          for: 5m
+          labels: { severity: ticket }
+          annotations:
+            summary: "Канарка DR не пише в БД понад 20 хв: RPO не вимірюється, binlog не закривається"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/backup-stale.md
+        - alert: RestoreTestFailed
+          expr: kube_job_status_failed{namespace="openmrs", job_name=~"restore-test.*"} > 0
+          labels: { severity: ticket }
+          annotations:
+            summary: "Restore-тест {{ $labels.job_name }} не пройшов: бекап може бути невідновлюваним"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/restore.md
+        - alert: VeleroBackupStale
+          expr: time() - velero_backup_last_successful_timestamp{schedule="openmrs-data"} > 26 * 3600
+          for: 15m
+          labels: { severity: ticket }
+          annotations:
+            summary: "Бекап тому /openmrs/data через Velero старший за 26 год"
+            runbook_url: https://github.com/rsmrtk/dsogrowth-001/blob/main/docs/runbooks/backup-stale.md

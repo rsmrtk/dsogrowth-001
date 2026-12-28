@@ -60,3 +60,13 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/warn: restricted
+---
+# Виняток з restricted: node-exporter читає метрики вузла через hostNetwork, hostPID і hostPath (ADR-0013)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: restricted
+    gateway-access: "true"

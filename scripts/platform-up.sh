@@ -8,6 +8,7 @@ K="kubectl --context $CTX"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SEAL_KEY="${HOME}/.config/dsogrowth/bao/seal.key"
 HELM="helm upgrade --install --kube-context $CTX"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 $HELM cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.22.0 \
   --namespace cert-manager --create-namespace \
@@ -74,6 +75,30 @@ for app in root policies; do
   $K -n argocd wait --for=jsonpath='{.status.health.status}'=Healthy application/"$app" --timeout=300s
   $K -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/"$app" --timeout=300s
 done
+# Моніторинг (ADR-0013): до Velero, щоб його ServiceMonitor мав CRD
+$K apply -f "$ROOT/platform/monitoring/secrets.yaml"
+$K -n monitoring wait --for=condition=Ready externalsecret --all --timeout=120s
+$HELM kube-prometheus-stack kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 96.11.1 \
+  --namespace monitoring --values "$ROOT/platform/monitoring/kube-prometheus-stack.yaml" --wait --timeout 15m
+$HELM loki loki --repo https://grafana.github.io/helm-charts --version 7.8.0 \
+  --namespace monitoring --values "$ROOT/platform/monitoring/loki.yaml" --wait --timeout 10m
+$HELM alloy alloy --repo https://grafana.github.io/helm-charts --version 1.17.0 \
+  --namespace monitoring --values "$ROOT/platform/monitoring/alloy.yaml" --wait --timeout 10m
+# Blackbox перевіряє TLS тим самим локальним кореневим CA, що й браузер
+$K -n ingress get secret wildcard-rsmrtk-camp-tls -o jsonpath='{.data.ca\.crt}' | base64 -d >"$TMP/root-ca.crt"
+$K -n monitoring create configmap blackbox-root-ca --from-file=ca.crt="$TMP/root-ca.crt" --dry-run=client -o yaml | $K apply -f -
+$HELM blackbox prometheus-blackbox-exporter --repo https://prometheus-community.github.io/helm-charts --version 13.0.0 \
+  --namespace monitoring --values "$ROOT/platform/monitoring/blackbox.yaml" --wait --timeout 5m
+# Ім'я сервісу Envoy містить хеш шлюзу: беремо з кластера, а не з конвенції
+envoy_svc=$($K -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=edge -o jsonpath='{.items[0].metadata.name}')
+sed "s/ENVOY_SERVICE/$envoy_svc/" "$ROOT/platform/monitoring/scrape.yaml" | $K apply -f -
+$K apply -f "$ROOT/platform/monitoring/rules.yaml" -f "$ROOT/platform/monitoring/route.yaml"
+for d in "$ROOT"/platform/monitoring/dashboards/*.json; do
+  n=$(basename "$d" .json)
+  $K -n monitoring create configmap "dashboard-$n" --from-file="$n.json=$d" --dry-run=client -o yaml \
+    | $K label --local -f - grafana_dashboard=1 -o yaml | $K apply -f -
+done
+
 # Velero: секрети (S3 і пароль Kopia) мають бути до старту, CA для TLS до Garage передається значенням
 $K apply -f "$ROOT/platform/velero/secrets.yaml"
 $K -n velero wait --for=condition=Ready externalsecret --all --timeout=120s
@@ -82,6 +107,7 @@ $HELM velero velero --repo https://vmware-tanzu.github.io/helm-charts --version 
   --namespace velero --values "$ROOT/platform/velero/values.yaml" \
   --set "configuration.backupStorageLocation[0].caCert=$garage_ca" --wait --timeout 10m
 $K -n velero wait --for=jsonpath='{.status.phase}'=Available backupstoragelocation/default --timeout=120s
+$K apply -f "$ROOT/platform/velero/schedule.yaml"
 
 # prod синхронізується вручну; make up робить лише перший sync, якщо його ще не було
 until $K -n argocd get application openmrs-prod >/dev/null 2>&1; do sleep 3; done
@@ -89,6 +115,8 @@ if [ -z "$($K -n argocd get application openmrs-prod -o jsonpath='{.status.opera
   $K -n argocd patch application openmrs-prod --type merge \
     -p '{"operation":{"initiatedBy":{"username":"make-up"},"sync":{"revision":"main"}}}' >/dev/null
 fi
-$K -n argocd wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/openmrs-prod --timeout=900s
+$K -n argocd wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/openmrs-prod --timeout=2400s
 $K -n openmrs wait --for=condition=Ready mariadb/openmrs-db --timeout=900s
+$K -n openmrs rollout status deploy/backend --timeout=40m
+"$ROOT/scripts/app-seed.sh"
 echo "OK: платформа піднята"

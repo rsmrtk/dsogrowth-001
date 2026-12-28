@@ -96,3 +96,29 @@ spec:
           mountPath: kubernetes
           role: eso-velero
           serviceAccountRef: { name: eso-velero, namespace: external-secrets, audiences: [openbao] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-monitoring
+  namespace: external-secrets
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao-monitoring
+spec:
+  conditions:
+    - namespaces: [monitoring]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider: { type: Secret, namespace: openbao, name: openbao-tls, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-monitoring
+          serviceAccountRef: { name: eso-monitoring, namespace: external-secrets, audiences: [openbao] }

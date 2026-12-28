@@ -1,0 +1,13 @@
+# Щоденний бекап тому /openmrs/data (Kopia в Garage). Маніфести беруться без Secret: секрети живуть в OpenBao,
+# а не в бакеті бекапів. БД бекапить оператор окремо (ADR-0006).
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: openmrs-data
+  namespace: velero
+spec:
+  schedule: "30 2 * * *"
+  template:
+    includedNamespaces: [openmrs]
+    excludedResources: [secrets]
+    ttl: 168h0m0s

@@ -57,3 +57,8 @@ configuration:
         s3ForcePathStyle: "true"
         s3Url: https://garage.garage.svc:3443
   volumeSnapshotLocation: []
+metrics:
+  serviceMonitor:
+    enabled: true
+  nodeAgentPodMonitor:
+    enabled: true

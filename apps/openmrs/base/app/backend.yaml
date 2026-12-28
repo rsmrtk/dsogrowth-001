@@ -93,6 +93,14 @@ spec:
             # Завантаження модулів через веб це запуск довільного коду: вимкнено
             - { name: OMRS_MODULE_WEB_ADMIN, value: "false" }
             - { name: OMRS_JAVA_MEMORY_OPTS, value: "-Xms1g -Xmx2g -XX:NewSize=128m" }
+            # Метрики JVM через Java-агент OpenTelemetry з образу в Alloy (як monitoring/ upstream; ADR-0013)
+            - { name: OMRS_OTEL_ENABLED, value: "true" }
+            - { name: OTEL_SERVICE_NAME, value: openmrs-backend }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://alloy.monitoring.svc:4318" }
+            - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+            - { name: OTEL_METRICS_EXPORTER, value: otlp }
+            - { name: OTEL_TRACES_EXPORTER, value: none }
+            - { name: OTEL_LOGS_EXPORTER, value: none }
           securityContext: *sc
           resources:
             requests: { cpu: 500m, memory: 2Gi }
