@@ -58,8 +58,8 @@ grafana:
     analytics: { reporting_enabled: false, check_for_updates: false }
   persistence: { enabled: false }
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits: { memory: 512Mi }
+    requests: { cpu: 50m, memory: 384Mi }
+    limits: { memory: 768Mi }
   additionalDataSources:
     - name: Loki
       uid: loki
