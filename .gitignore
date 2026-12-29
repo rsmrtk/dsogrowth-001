@@ -6,3 +6,4 @@
 !.env.example
 .build/
 e2e/node_modules/
+.idea/
