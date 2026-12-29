@@ -1,0 +1,17 @@
+# App-of-apps для платформних операторів: Argo веде їхній інсталл з gitops/platform.
+# Bootstrap-скрипт лишається одноразовим творцем на перший run; далі керує Argo.
+# Самим Argo CD Argo не керує (оновлення Argo — лише через bootstrap).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-apps
+  namespace: argocd
+spec:
+  project: bootstrap
+  source:
+    repoURL: https://github.com/rsmrtk/dsogrowth-001.git
+    targetRevision: main
+    path: gitops/platform
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

@@ -1,0 +1,29 @@
+# Інсталл Kyverno веде Argo (не bootstrap-скрипт). Чарт — зовнішнє Helm-репо,
+# values — той самий файл з Git через multi-source ($values). Зміна у values.yaml
+# тепер доїжджає сама через Argo, без ручного make platform.
+# prune: false — не видаляти CRD та ресурси оператора; selfHeal — тримати стан із Git.
+# ServerSideApply — коректне прийняття наявного Helm-релізу і великих CRD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform-infra
+  destination: { server: https://kubernetes.default.svc, namespace: kyverno }
+  sources:
+    - repoURL: https://kyverno.github.io/kyverno/
+      chart: kyverno
+      targetRevision: "3.10.0"
+      helm:
+        valueFiles:
+          - $values/platform/kyverno/values.yaml
+    - repoURL: https://github.com/rsmrtk/dsogrowth-001.git
+      targetRevision: main
+      ref: values
+  syncPolicy:
+    automated: { selfHeal: true, prune: false }
+    syncOptions:
+      - ServerSideApply=true
