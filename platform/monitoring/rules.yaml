@@ -2,6 +2,13 @@
 #   Доступність: 99.5% успішних синтетичних перевірок /openmrs/health/alive за 30 днів (бюджет помилок 0.5%).
 #   Латентність: 95% запитів до backend через Envoy швидші за 1 с за 30 днів (бюджет 5%).
 # Burn-rate за схемою multiwindow (Google SRE Workbook): page при 14.4x (1h/5m) і 6x (6h/30m), ticket при 1x (3d/6h).
+#
+# SLA/SLO/SLI, error budget і burn-rate рахуються ЛИШЕ в бізнес-години (Пн–Пт 09:00–18:00 Europe/Kyiv),
+# бо стенд локальний: поза робочим часом Mac спить, кластер зупиняється, і прогалини/холодні старти
+# інакше фальшиво палять бюджет. Гейт: правило openmrs:business_hours. Воно в UTC (Prometheus не знає TZ):
+#   зима (EET, UTC+2): 07:00–16:00 UTC = 09:00–18:00 Київ.  <-- активне зараз
+#   ЗАСТЕРЕЖЕННЯ DST: влітку (EEST, UTC+3) зсунути вікно на 06:00–15:00 UTC, інакше гейт зміститься на 1 год.
+# Інші метрики (коди відповідей, p50/p95/p99, бекапи, DR) НЕ гейтуються — показують стан завжди.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -12,40 +19,54 @@ spec:
     - name: openmrs-slo-recording
       interval: 30s
       rules:
+        # Гейт бізнес-годин: 1 у Пн–Пт 07:00–16:00 UTC (09:00–18:00 Київ, зима), інакше немає семпла.
+        - record: openmrs:business_hours
+          expr: vector(1) and (hour() >= 7) and (hour() < 16) and (day_of_week() >= 1) and (day_of_week() <= 5)
+        # Миттєва доступність, записана лише в бізнес-години; avg_over_time[30d] ігнорує прогалини поза ними.
+        - record: openmrs:availability:bh
+          expr: probe_success{service="openmrs"} and on() openmrs:business_hours
         - record: openmrs:availability_errors:ratio_rate5m
-          expr: 1 - avg_over_time(probe_success{service="openmrs"}[5m])
+          expr: (1 - avg_over_time(probe_success{service="openmrs"}[5m])) and on() openmrs:business_hours
         - record: openmrs:availability_errors:ratio_rate30m
-          expr: 1 - avg_over_time(probe_success{service="openmrs"}[30m])
+          expr: (1 - avg_over_time(probe_success{service="openmrs"}[30m])) and on() openmrs:business_hours
         - record: openmrs:availability_errors:ratio_rate1h
-          expr: 1 - avg_over_time(probe_success{service="openmrs"}[1h])
+          expr: (1 - avg_over_time(probe_success{service="openmrs"}[1h])) and on() openmrs:business_hours
         - record: openmrs:availability_errors:ratio_rate6h
-          expr: 1 - avg_over_time(probe_success{service="openmrs"}[6h])
+          expr: (1 - avg_over_time(probe_success{service="openmrs"}[6h])) and on() openmrs:business_hours
         - record: openmrs:availability_errors:ratio_rate3d
-          expr: 1 - avg_over_time(probe_success{service="openmrs"}[3d])
+          expr: (1 - avg_over_time(probe_success{service="openmrs"}[3d])) and on() openmrs:business_hours
         - record: openmrs:latency_slow:ratio_rate5m
           expr: >-
-            1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[5m]))
-              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[5m]))
-            )
+            (
+              1 - (
+                sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[5m]))
+                / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[5m]))
+              )
+            ) and on() openmrs:business_hours
         - record: openmrs:latency_slow:ratio_rate1h
           expr: >-
-            1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[1h]))
-              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[1h]))
-            )
+            (
+              1 - (
+                sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[1h]))
+                / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[1h]))
+              )
+            ) and on() openmrs:business_hours
         - record: openmrs:latency_slow:ratio_rate6h
           expr: >-
-            1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[6h]))
-              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[6h]))
-            )
+            (
+              1 - (
+                sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[6h]))
+                / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[6h]))
+              )
+            ) and on() openmrs:business_hours
         - record: openmrs:latency_slow:ratio_rate30m
           expr: >-
-            1 - (
-              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[30m]))
-              / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[30m]))
-            )
+            (
+              1 - (
+                sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2", le="1000.0"}[30m]))
+                / sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/openmrs/openmrs/rule/2"}[30m]))
+              )
+            ) and on() openmrs:business_hours
 
     - name: openmrs-slo-alerts
       rules:
@@ -99,7 +120,8 @@ spec:
     - name: openmrs-data-safety
       rules:
         - alert: OpenMRSSyntheticProbeMissing
-          expr: absent(probe_success{service="openmrs"})
+          # Гейтовано бізнес-годинами: поза робочим часом Mac спить і проби немає — це очікувано, не інцидент.
+          expr: absent(probe_success{service="openmrs"}) and on() openmrs:business_hours
           for: 10m
           labels: { severity: ticket }
           annotations:
